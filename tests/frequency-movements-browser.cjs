@@ -14,14 +14,18 @@ const {pathToFileURL}=require('url');
   const head='CGM;Nome;Turma;Aulas dadas;Faltas;Mês;MOV;Turno\n';
   await page.locator('#batch-input').setInputFiles([
    {name:'frequencia-manha.csv',mimeType:'text/csv',buffer:Buffer.from(head+'1234567;Aluno Teste;8º Ano A;100;0;2026-11;Rema;Manhã')},
-   {name:'frequencia-tarde.csv',mimeType:'text/csv',buffer:Buffer.from(head+'1234567;Aluno Teste;8º Ano B;100;12;2026-11;S/Fre;Tarde')}
+   {name:'frequencia-tarde.csv',mimeType:'text/csv',buffer:Buffer.from(head+'1234567;Aluno Abreviado;8º Ano B;100;12;2026-11;S/Fre;Tarde')}
   ]);
   await page.locator('[data-action=batch-preview]').click();
   assert.equal(await page.locator('[data-action=batch-apply]').isEnabled(),true,await page.locator('.batch-preview').innerText());
+  assert.match(await page.locator('.batch-preview').innerText(),/Nome diferente.*CGM/);
+  assert.equal(await page.locator('#batch-accept-warnings').count(),0);
   await page.locator('[data-action=batch-apply]').click();
   await page.waitForFunction(()=>EduApp.getState().students[0].frequencies?.['2026-11']?.absences===12);
   const state=await page.evaluate(()=>EduApp.getState());
   assert.equal(state.students[0].group,'8º Ano B');assert.equal(state.students[0].status,'Matriculado');
+  assert.equal(state.students[0].name,'Aluno Teste');
+  assert.equal(state.imports.flatMap(r=>r.frequencyNameWarnings||[]).length,1);
   assert.equal(state.students[0].frequencies['2026-11'].movement,'S/Fre');
   assert.equal(state.imports.flatMap(r=>r.frequencyMovements||[]).length,1);
   assert.equal(state.pendingImports.length,0);

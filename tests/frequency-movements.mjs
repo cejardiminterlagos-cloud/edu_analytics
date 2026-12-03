@@ -20,4 +20,9 @@ assert.equal(E.selectFrequencyOccurrence([row('8º Ano B',12,{movement:'S/Fre'})
 assert.equal(E.selectFrequencyOccurrence([row('8º Ano B',0,{movement:'Rema'}),current],[student]).selected,current);
 assert.equal(E.selectFrequencyOccurrence([row('8º Ano B',0,{movement:'Trans'})],[student]).selected,null);
 assert.equal(E.selectFrequencyOccurrence([current],[{...student,status:'S/Fre'}]).selected,current);
+const abbreviated=row('8º Ano B',12,{name:'Nome abreviado'});
+assert.equal(E.selectFrequencyOccurrence([abbreviated],[student]).selected,abbreviated);
+assert.match(E.selectFrequencyOccurrence([abbreviated],[student]).warning,/nome/i);
+const saved={...student,documents:{},history:[],sources:{}};
+assert.equal(E.mergeStudentDatasets([saved],[abbreviated],'Frequência',false).students[0].name,'Teste');
 console.log('PASS: current enrollment selection, transfers, ambiguous shifts/totals, inactive/duplicate identities and year isolation.');
