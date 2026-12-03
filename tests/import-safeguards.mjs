@@ -26,3 +26,11 @@ const shifted=words.map(p=>({...p,x:p.x+200}));
 assert.equal(scope.parse(shifted,1).rows[0][0],'2222222');
 assert.equal(scope.parse([...words,w('TOTAL',180,-140),w('100',420,-140),w('10',460,-140),w('90',500,-140)],1).rows.length,1);
 console.log('PASS: moved headers, CSV preambles, ambiguous labels, safe contacts and exclusive frequency rows.');
+const wrapped=[w('CGM',10,0),w('NOME',180,0),w('MOV',360,0),w('LETIV',380,0),w('AULA',420,0),w('FALTA',460,0),w('FREQ',500,0),
+ w('1ª série - Manhã - D',10,-100),w('(1111111)',10,-109.31),w('Ana Silva',180,-95.34),w('(01/01/2010)',180,-104.66),w('100',420,-100),w('20',460,-100),w('80',500,-100),
+ w('1ª série - Manhã - A',10,-127),w('(2222222)',10,-136.31),w('Bia Souza',180,-122.34),w('(02/02/2010)',180,-131.66),w('Rema',360,-127),w('100',420,-127),w('0',460,-127),w('100',500,-127)];
+const broken=scope.parse(wrapped,1);
+assert.equal(broken.rows.length,2);
+assert.equal(broken.rows[0][1],'Ana Silva');assert.equal(broken.rows[0][4],20);
+assert.equal(broken.rows[1][1],'Bia Souza');assert.equal(broken.rows[1].sourceMovement,'Rema');
+console.log('PASS: CGM below name/totals never captures the following student.');

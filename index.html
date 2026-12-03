@@ -279,7 +279,7 @@ window.Edu = (() => {
  const courseToken=v=>normalize(v).replace(/[^A-Z0-9]/g,'');
  const matchSpecialCourses=v=>SPECIAL_COURSES.filter(c=>courseToken(v).includes(courseToken(c)));
  const confirmedAbsence='Inativo por ausência confirmada';
- const activeRosterStatus=v=>['MATRICULADO','SEM','SEM FREQUENCIA'].includes(normalize(v));
+ const activeRosterStatus=v=>['MATRICULADO','SEM','SEM FREQUENCIA','S/FRE','SFRE'].includes(normalize(v));
  const rosterPriority=(series,status)=>2*Number(Boolean(series))+Number(activeRosterStatus(status));
  const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const uid = () => globalThis.crypto?.randomUUID?.() || 'id-'+Date.now()+'-'+Math.random().toString(36).slice(2);
@@ -382,6 +382,25 @@ window.Edu = (() => {
   const classes=complete?records.reduce((n,r)=>n+r.classes,0):null,absences=complete?records.reduce((n,r)=>n+r.absences,0):null;
   return {records,classes,absences,frequency:classes>0?100*(classes-absences)/classes:null};
  }
+ function selectFrequencyOccurrence(records,students){
+  const fail=reason=>({selected:null,reason});
+  if(!records.length)return fail('Nenhuma ocorrência de frequência.');
+  const first=records[0],year=String(first.period||'').slice(0,4);
+  if(records.some(r=>r.registration!==first.registration||r.period!==first.period))return fail('CGM ou competência divergente.');
+  const matches=students.filter(s=>s.registration===first.registration);
+  if(matches.length!==1)return fail('CGM ausente ou duplicado no cadastro.');
+  const student=matches[0],knownYear=String(student.rosterYear||student.rosterDate?.slice(0,4)||'');
+  const membership=student.schoolYears?.[year]||(!knownYear||knownYear===year?student:null);
+  if(!membership)return fail('Matrícula do ano da frequência não confirmada.');
+  if(student.rosterStudent===false||membership.status&&!activeRosterStatus(membership.status))return fail('Matrícula vigente não está ativa; confira a relação de alunos.');
+  const key=value=>normalize(value).replace(/[ºª°]/g,'').replace(/\s+/g,' ').trim();
+  const eligible=records.filter(r=>!(/^(REM|TRANS|T[. /-]*TURNO|DESIST|ABAND|CANC|FALEC)/.test(key(r.movement||'')))&&(!r.group||!membership.group||key(r.group)===key(membership.group))&&(!r.shift||!membership.shift||key(r.shift)===key(membership.shift)));
+  if(!eligible.length)return fail('Frequência de outra turma/turno; importe a ocorrência da matrícula vigente.');
+  if(eligible.some(r=>r.name&&student.name&&normalize(r.name)!==normalize(student.name)))return fail('O nome da linha diverge do cadastro; confira a leitura antes de atualizar a frequência.');
+  if(records.length>1&&(!membership.group||eligible.some(r=>!r.group)))return fail('Turma ausente; não é possível escolher entre movimentações.');
+  if(new Set(eligible.map(r=>JSON.stringify([r.classes,r.absences,key(r.group||''),key(r.shift||'')]))).size!==1)return fail('Mais de uma ocorrência possível na matrícula vigente; confira turma, turno e totais.');
+  return {selected:eligible[0],reason:''};
+ }
  function mergeStudentDatasets(existing,incoming,source='Importação',allowNew=true,importId=null,compact=false){
   let students=structuredClone(existing),added=0,updated=0,conflicts=[],seen=new Map();
   incoming.forEach((record,i)=>{
@@ -418,7 +437,7 @@ window.Edu = (() => {
     const older=old?.status===confirmedAbsence&&(!r.rosterDate||r.rosterDate<=String(old.rosterDate||''))||old?.rosterDate&&r.rosterDate&&r.rosterDate<old.rosterDate;
     const sameDate=old?.rosterDate&&old.rosterDate===r.rosterDate;
     if(!older&&!(old?.series&&!r.series&&!(r.rosterDate&&r.rosterDate>String(old.rosterDate||'')))&&!(sameDate&&rosterPriority(r.series,r.status)<rosterPriority(old.series,old.status))){
-     const yearState={status:r.status,group:r.group||old?.group||'',series:r.series||old?.series||'',rosterDate:r.rosterDate||old?.rosterDate||''};
+     const yearState={status:r.status,group:r.group||old?.group||'',series:r.series||old?.series||'',rosterDate:r.rosterDate||old?.rosterDate||'',...(r.shift||old?.shift?{shift:r.shift||old.shift}:{})};
      if(JSON.stringify(before[year])!==JSON.stringify(yearState)){
       const previousYear=target?.rosterYear||target?.rosterDate?.slice(0,4);
       const previousState=previousYear&&previousYear!==year&&!before[previousYear]?{[previousYear]:{status:target.status||'',group:target.group||'',series:target.series||'',rosterDate:target.rosterDate||''}}:{};
@@ -427,8 +446,8 @@ window.Edu = (() => {
      }
     }
    }
-   for(const key of ['registration','name','group','series','birth','phone','status','rosterDate','rosterYear']){
-    if(keepRoster&&['group','series','status','rosterDate','rosterYear'].includes(key))continue;
+   for(const key of ['registration','name','group','series','birth','phone','status','rosterDate','rosterYear','shift']){
+    if(keepRoster&&['group','series','status','rosterDate','rosterYear','shift'].includes(key))continue;
     if(compact&&key==='phone'&&r.rosterDate&&target?.rosterDate&&r.rosterDate<target.rosterDate)continue;
     const value=String(r[key]??'').trim();if(value!==''){const beforeValue=candidate[key]??null,beforeSource=candidate.sources[key]??null;candidate[key]=value;if(beforeValue!==value||(entryId&&!compact))changes.push({field:key,before:beforeValue,after:value,beforeValue,afterValue:value,beforeSource,afterSource:entrySource});}
    }
@@ -441,7 +460,7 @@ window.Edu = (() => {
      if(classes==null||absences==null)throw Error('Novo mês exige aulas dadas e faltas juntas.');
      if(absences>classes)throw Error('Faltas maiores que aulas dadas.');
      if(before?.classes!==classes||before?.absences!==absences||(entryId&&!compact)){
-      const after={classes,absences,source:entrySource,updated:new Date().toISOString(),...(entryId?{importId:entryId}:{})};
+      const after={classes,absences,source:entrySource,updated:new Date().toISOString(),...(entryId?{importId:entryId}:{}),...(r.movement?{movement:r.movement}:{}),...(r._page?{page:r._page}:{})};
       candidate.frequencies[period]=after;
       changes.push({field:'frequencia:'+period,before:before?`${before.classes} aulas / ${before.absences} faltas`:null,after:`${classes} aulas / ${absences} faltas`,beforeValue:before?structuredClone(before):null,afterValue:structuredClone(after),beforeSource:candidate.sources['frequencia:'+period]??null,afterSource:entrySource});
      }
@@ -1052,7 +1071,7 @@ window.Edu = (() => {
   return {p_grades:after.filter(r=>JSON.stringify(payload(old.get(gradeKey(r))||{notes:[]}))!==JSON.stringify(payload(r))).map(payload),p_removed_grades:before.filter(r=>!current.has(gradeKey(r))).map(r=>({year:r.year,registration:r.registration,disciplineKey:normalize(r.discipline)}))};
  }
 
- return {subjectView,curriculumSubjectNames,curriculumColumns,canonicalSubject,reconcileSubjects,combineGradeSheets,headerMatches,headerColumns,headerIndex,parseConsolidatedGradePDF,combineImageGrades,recoverStudentProfile,hasStudentIdentity,verifyRosterCoverage,recoverStudentNames,confirmedAbsence,overallGrade,consolidatedGrades,consolidatedGradeRemovals,imageGradeStudents,imageGradeRows,imageGradeSubjects,imageGradeEdges,gradeDistribution,consolidateGradeCalls,gradeDelta,parseGradePDF,suggestGradeLink,GRADE_LEVELS,gradeNumber,importGradeNumber,gradeSummary,gradeKey,validateGrades,mergeGrades,parseGrades,DOCS,IDEAL,LABELS,SPECIAL_COURSES,matchSpecialCourses,activeRosterStatus,isActiveRosterStudent,rosterPriority,normalize,esc,uid,today,dateISO,parseCSV,toCSV,series,number,docStatus,pending,metrics,isFinalYear,enrollmentSummary,month,migrateFrequency,monthlySummary,mergeStudentDatasets,validateEvents,deadline};
+ return {selectFrequencyOccurrence,subjectView,curriculumSubjectNames,curriculumColumns,canonicalSubject,reconcileSubjects,combineGradeSheets,headerMatches,headerColumns,headerIndex,parseConsolidatedGradePDF,combineImageGrades,recoverStudentProfile,hasStudentIdentity,verifyRosterCoverage,recoverStudentNames,confirmedAbsence,overallGrade,consolidatedGrades,consolidatedGradeRemovals,imageGradeStudents,imageGradeRows,imageGradeSubjects,imageGradeEdges,gradeDistribution,consolidateGradeCalls,gradeDelta,parseGradePDF,suggestGradeLink,GRADE_LEVELS,gradeNumber,importGradeNumber,gradeSummary,gradeKey,validateGrades,mergeGrades,parseGrades,DOCS,IDEAL,LABELS,SPECIAL_COURSES,matchSpecialCourses,activeRosterStatus,isActiveRosterStudent,rosterPriority,normalize,esc,uid,today,dateISO,parseCSV,toCSV,series,number,docStatus,pending,metrics,isFinalYear,enrollmentSummary,month,migrateFrequency,monthlySummary,mergeStudentDatasets,validateEvents,deadline};
 })();
 </script>
 <script id="application">'use strict';
@@ -2079,8 +2098,8 @@ window.Edu = (() => {
   $('#view').innerHTML=`<div class="heading"><div><h1>Importar e cruzar</h1><p>Somente o Relatório de Alunos por turma cadastra estudantes. Frequência e documentos atualizam CGMs existentes e sinalizam quem não foi localizado.</p></div></div>${batchPanel()}${foreignImportPanel()}<details class="panel"><summary>Importação manual</summary><form id="import-form"><div class="form-grid"><label>Conteúdo do relatório<select id="import-kind"><option value="general">Planilha CSV / XLSX / XLS</option><option value="enrollment">Matrículas confirmadas · CSV / XLSX / XLS</option><option value="roster">PDF · relação de alunos por turma</option><option value="frequency">PDF · frequência escolar</option></select></label><div>${importMonthFields('import-period')}<span class="notes">Selecione o mês do relatório ou mapeie a coluna Mês na conferência.</span></div><label class="full filebox">Arquivo(s)<input id="data-file" type="file" accept=".csv,.xlsx,.xls,.pdf" multiple required><span class="notes">Selecione vários PDFs para importar relações de alunos por turma em conjunto. Nos demais formatos, importe um arquivo por vez. Até 20 MB por arquivo.</span></label></div><div class="actions mt"><button type="submit">Ler arquivo e mapear colunas</button></div></form></details><section class="panel"><h2>Modelos para preencher</h2><p>Arquivos CSV somente com cabeçalhos, sem alunos fictícios. Use matrícula/CGM para relacionar as fontes.</p><div class="actions"><button class="secondary" data-action="template" data-value="frequencia">Modelo de frequência</button><button class="secondary" data-action="template" data-value="documentos">Modelo de documentos</button><button class="secondary" data-action="template" data-value="cadastro">Modelo de cadastro</button></div></section><section class="panel"><h2>Histórico de importações</h2>${(db.imports||[]).length?`<div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Data</th><th>Novos</th><th>Atualizados</th><th>Ignorados</th><th>Ações</th></tr></thead><tbody>${[...db.imports].reverse().map(i=>`<tr><td>${h(i.file)}</td><td>${formatDate(i.date)}</td><td>${i.added}</td><td>${i.updated}</td><td>${i.skipped||0}</td><td>${i.id?`<button class="danger" data-action="delete-import" data-id="${h(i.id)}">Apagar relatório</button>`:'<span class="notes">Antigo · sem reversão segura</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nenhuma importação adicional. A base inicial veio dos relatórios fornecidos.</p>'}</section><section class="panel"><h2>Backup local</h2><p>O navegador guarda os dados neste dispositivo. Exporte um backup antes de limpar o histórico do navegador ou trocar de computador.</p><div class="actions"><button class="secondary" data-action="backup">Baixar backup completo</button><label class="backup-label">Restaurar backup JSON<input id="restore-file" type="file" accept=".json"></label></div></section>`;
   if(batchPreview?.base===db)renderBatchPreview();
  }
- const FIELDS=[['registration','Matrícula / CGM'],['name','Nome'],['group','Turma'],['course','Curso especial'],['series','Série / ano'],['birth','Data de nascimento'],['phone','Telefone'],['status','Situação da matrícula'],['rosterDate','Data do relatório'],['classes','Aulas dadas'],['absences','Faltas'],['period','Mês de referência (AAAA-MM)'],...Object.entries(E.DOCS).map(([k,v])=>['doc:'+k,v])];
- const ALIASES={rosterDate:['DATA DO RELATORIO'],course:['CURSO','CURSO ESPECIAL','ATIVIDADE','ATIVIDADE COMPLEMENTAR','OFERTA','AULAS ESPECIALIZADAS DE TREINAMENTO','SALA R.MULTIFUNCIONAIS-S.FI.EM','PROGRAMA ATIVIDADE COMPLEMENTAR','PROG ALUNO MONITOR EF'],phone:['TELEFONE','CELULAR','FONE','TELEFONE DO RESPONSAVEL','CONTATO'],status:['SITUACAO','STATUS','SITUACAO DA MATRICULA','STATUS DA MATRICULA'],period:['MES','MES DE REFERENCIA','PERIODO','COMPETENCIA','MÊS'],registration:['MATRICULA','CGM','CGMALUNO','C.G.M.'],name:['NOME','NOMEALUNO','NOME DO ALUNO','NOME DO ESTUDANTE'],group:['TURMA','ID TURMA'],series:['SERIE','SERIACAO','SERIEATUAL','SERIE CODIGO'],birth:['DATA DE NASCIMENTO','NASCIMENTO','DATANASC','DATA_NASCIMENTO'],classes:['AULAS DADAS','TOTAL DE AULAS','TOTAULA','AULAS'],absences:['FALTAS','TOTAL DE FALTAS','TOTFALTA'],'doc:rg':['RG/CPF','RG','RG CPF'],'doc:cpf':['SEM CPF CADASTRADO','CPF NO CADASTRO','CPF NA PIVE'],'doc:certidao':['CERTIDAO','CERTIDAO DE NASCIMENTO'],'doc:vacina':['VACINACAO','DECLARACAO DE VACINA','VACINA'],'doc:residencia':['COMPROVANTE DE RESIDENCIA','RESIDENCIA'],'doc:historico':['HISTORICO ESCOLAR','HISTORICO'],'doc:requerimento':['REQUERIMENTO DE MATRICULA']};
+ const FIELDS=[['shift','Turno'],['movement','Movimentação da frequência'],['registration','Matrícula / CGM'],['name','Nome'],['group','Turma'],['course','Curso especial'],['series','Série / ano'],['birth','Data de nascimento'],['phone','Telefone'],['status','Situação da matrícula'],['rosterDate','Data do relatório'],['classes','Aulas dadas'],['absences','Faltas'],['period','Mês de referência (AAAA-MM)'],...Object.entries(E.DOCS).map(([k,v])=>['doc:'+k,v])];
+ const ALIASES={shift:['TURNO'],movement:['MOV','MOVIMENTACAO'],rosterDate:['DATA DO RELATORIO'],course:['CURSO','CURSO ESPECIAL','ATIVIDADE','ATIVIDADE COMPLEMENTAR','OFERTA','AULAS ESPECIALIZADAS DE TREINAMENTO','SALA R.MULTIFUNCIONAIS-S.FI.EM','PROGRAMA ATIVIDADE COMPLEMENTAR','PROG ALUNO MONITOR EF'],phone:['TELEFONE','CELULAR','FONE','TELEFONE DO RESPONSAVEL','CONTATO'],status:['SITUACAO','STATUS','SITUACAO DA MATRICULA','STATUS DA MATRICULA'],period:['MES','MES DE REFERENCIA','PERIODO','COMPETENCIA','MÊS'],registration:['MATRICULA','CGM','CGMALUNO','C.G.M.'],name:['NOME','NOMEALUNO','NOME DO ALUNO','NOME DO ESTUDANTE'],group:['TURMA','ID TURMA'],series:['SERIE','SERIACAO','SERIEATUAL','SERIE CODIGO'],birth:['DATA DE NASCIMENTO','NASCIMENTO','DATANASC','DATA_NASCIMENTO'],classes:['AULAS DADAS','TOTAL DE AULAS','TOTAULA','AULAS'],absences:['FALTAS','TOTAL DE FALTAS','TOTFALTA'],'doc:rg':['RG/CPF','RG','RG CPF'],'doc:cpf':['SEM CPF CADASTRADO','CPF NO CADASTRO','CPF NA PIVE'],'doc:certidao':['CERTIDAO','CERTIDAO DE NASCIMENTO'],'doc:vacina':['VACINACAO','DECLARACAO DE VACINA','VACINA'],'doc:residencia':['COMPROVANTE DE RESIDENCIA','RESIDENCIA'],'doc:historico':['HISTORICO ESCOLAR','HISTORICO'],'doc:requerimento':['REQUERIMENTO DE MATRICULA']};
  const libraryPromises={};
  function library(name,url){if(window[name])return Promise.resolve(window[name]);if(libraryPromises[name])return libraryPromises[name];return libraryPromises[name]=new Promise((resolve,reject)=>{let s=document.createElement('script'),timer=setTimeout(()=>{delete libraryPromises[name];reject(Error('Biblioteca indisponível. Conecte à internet e tente novamente; CSV continua disponível offline.'));},18000);s.src=url;s.async=true;s.onload=()=>{clearTimeout(timer);if(window[name])resolve(window[name]);else{delete libraryPromises[name];reject(Error('Falha ao carregar biblioteca.'));}};s.onerror=()=>{clearTimeout(timer);delete libraryPromises[name];reject(Error('Sem acesso à biblioteca. Use CSV ou reconecte para importar este formato.'));};document.head.appendChild(s);});}
  async function fileRows(file){
@@ -2114,16 +2133,27 @@ window.Edu = (() => {
   const nameHeads=words.filter(w=>['NOME','ALUNO','NOME DO ALUNO','NOME DO ESTUDANTE'].includes(E.normalize(w.text))&&Math.abs(w.y-headerY)<30);
   if(nameHeads.length>1)return {rows,issues:['Página '+pageNumber+': coluna de nome ambígua.']};
   const nameHead=nameHeads[0],idHead=words.find(w=>E.normalize(w.text)==='CGM'&&Math.abs(w.y-headerY)<30);
-  const nameLeft=nameHead?(idHead?(idHead.x+idHead.width+nameHead.x)/2:nameHead.x-15):165,nameRight=nameHead?heads[0].x:355;
+  const movementHead=words.find(w=>E.normalize(w.text)==='MOV'&&Math.abs(w.y-headerY)<30);
+  const nameLeft=nameHead?(idHead?(idHead.x+idHead.width+nameHead.x)/2:nameHead.x-15):165,nameRight=movementHead?movementHead.x-5:nameHead?heads[0].x:355;
   const ids=words.filter(w=>w.x<nameLeft&&w.y<headerY-3&&/\(\d{5,15}\)/.test(w.text)).sort((a,b)=>b.y-a.y);
+  const aulaIndex=heads.findIndex(h=>h.key==='aula'),aulaHead=heads[aulaIndex];
+  const aulaLeft=aulaIndex?(heads[aulaIndex-1].x+heads[aulaIndex-1].width/2+aulaHead.x+aulaHead.width/2)/2:nameRight;
+  const aulaRight=aulaIndex+1<heads.length?(aulaHead.x+aulaHead.width/2+heads[aulaIndex+1].x+heads[aulaIndex+1].width/2)/2:aulaHead.x+aulaHead.width+35;
+  const centers=ids.map(id=>{
+   const cells=words.filter(w=>w.x>=aulaLeft&&w.x<aulaRight&&/^\d+$/.test(w.text.trim())&&w.y>=id.y-3&&w.y<=id.y+12);
+   return cells.length===1?cells[0].y:null;
+  });
   for(const [i,idw] of ids.entries()){
-   const spacing=i?ids[i-1].y-idw.y:i+1<ids.length?idw.y-ids[i+1].y:24;
-   const ident=idw.text.match(/\((\d{5,15})\)/)[1],top=i?(ids[i-1].y+idw.y)/2:Math.min(headerY-3,idw.y+spacing/2),bottom=i+1<ids.length?(idw.y+ids[i+1].y)/2:idw.y-spacing/2;
+   const ident=idw.text.match(/\((\d{5,15})\)/)[1],center=centers[i];
+   if(center==null||centers.some((y,j)=>j!==i&&y===center)){issues.push('Página '+pageNumber+': alinhamento dos totais não confirmado para CGM '+ident);continue;}
+   const previous=i?(centers[i-1]??ids[i-1].y):null,next=i+1<ids.length?(centers[i+1]??ids[i+1].y):null;
+   const spacing=previous!=null?previous-center:next!=null?center-next:24;
+   const top=previous!=null?(previous+center)/2:Math.min(headerY-3,center+spacing/2),bottom=next!=null?(center+next)/2:center-spacing/2;
    const line=words.filter(w=>w.y<top&&w.y>bottom),values={};let valid=true;
    for(const [index,head] of heads.entries()){
     const left=index?(heads[index-1].x+heads[index-1].width/2+head.x+head.width/2)/2:nameRight;
     const right=index+1<heads.length?(head.x+head.width/2+heads[index+1].x+heads[index+1].width/2)/2:head.x+head.width+35;
-    const cells=line.filter(w=>w.x>=left&&w.x<right);
+    const cells=line.filter(w=>w.x>=left&&w.x<right&&Math.abs(w.y-center)<3);
     if(head.key==='dias')continue;
     if(cells.length!==1||!/^\d+(?:[.,]\d*)?$/.test(cells[0].text.trim())){valid=false;break;}
     values[head.key]=Number(cells[0].text.replace(',','.'));
@@ -2132,11 +2162,13 @@ window.Edu = (() => {
    const classes=values.aula,absences=values.falta,printed=values.freq;
    if(!Number.isInteger(classes)||!Number.isInteger(absences)||absences>classes||(classes>0&&Math.abs(100*(classes-absences)/classes-printed)>.15)){issues.push({reason:'Aulas, faltas e percentual não conferem.',records:[{label:'Valores do relatório',data:{registration:ident,classes,absences,percentage:printed}}]});continue;}
    const n=line.filter(w=>w.x>=nameLeft&&w.x<nameRight).sort((a,b)=>b.y-a.y||a.x-b.x).map(w=>w.text).join(' ').replace(/\(\d{2}\/\d{2}\/\d{4}\)/g,'').trim();
-   const turma=line.filter(w=>w.x<nameLeft).sort((a,b)=>b.y-a.y||a.x-b.x).map(w=>w.text).join(' ').replace(/\(\d{5,15}\)/g,'').trim();
+   const identityWords=words.filter(w=>w.x<nameLeft&&w.y<=idw.y+12&&w.y>=idw.y-3&&(!i||w.y<ids[i-1].y));
+   const turma=identityWords.sort((a,b)=>b.y-a.y||a.x-b.x).map(w=>w.text).join(' ').replace(/\(\d{5,15}\)/g,'').trim();
    const grade=[...turma.matchAll(/([1-9])[ºª°]\s*(?:Ano|Série)/gi)].at(-1),letter=turma.match(/(?:Manhã|Tarde|Noite)\s*-\s*([A-Z])/i);
    const group=grade&&letter?grade[1]+'º '+(Number(grade[1])>=6?'Ano':'EM')+' '+letter[1]:turma;
    if(!n){issues.push('Página '+pageNumber+': nome não identificado para CGM '+ident);continue;}
-   rows.push([ident,n,group,classes,absences]);
+   const movement=movementHead?line.filter(w=>Math.abs(w.x-movementHead.x)<8&&Math.abs(w.y-center)<4).map(w=>w.text).join(' ').trim():'';
+   rows.push(Object.assign([ident,n,group,classes,absences],{sourceShift:letter?.[0].split('-')[0].trim()||'',sourceMovement:movement}));
   }
   return {rows,issues};
  }
@@ -2189,7 +2221,7 @@ window.Edu = (() => {
    }
    rows.splice(1,rows.length-1,...seen.values());
   }
-  if(kind==='frequency'){const counts=new Map();for(const r of rows.slice(1))counts.set(r[0],(counts.get(r[0])||0)+1);const duplicates=[...counts].filter(([,n])=>n>1).map(([id])=>id);for(const id of duplicates)issues.push({reason:'Múltiplas turmas/movimentações no mesmo mês. Nenhum destes registros será somado automaticamente.',records:rows.slice(1).filter(r=>r[0]===id).map((r,i)=>({label:'Ocorrência '+(i+1)+' no relatório',data:pdfRecord(r)}))});rows.splice(1,rows.length-1,...rows.slice(1).filter(r=>counts.get(r[0])===1));}
+
   if(rows.length===1)throw Error('Layout PDF não reconhecido. Exporte como CSV/XLSX ou use um PDF com texto selecionável.');return {sheets:[{name:'PDF',rows}],issues};
  }
  const BATCH_KINDS={grades:'Notas trimestrais · Se Liga!',roster:'Relação por turma',frequency:'Frequência',enrollment:'Confirmação de matrícula',general:'Cadastro ou documentos'};
@@ -2198,6 +2230,8 @@ window.Edu = (() => {
  function findGradeSheet(sheets){
   const named=s=>/CONSOLIDADO(?: DE)? NOTAS/.test(E.normalize(s.name));
   for(const sheet of [...sheets].sort((a,b)=>Number(named(b))-Number(named(a)))){
+   const attendance=E.headerColumns(sheet.rows[E.headerIndex(sheet.rows,ALIASES)]||[],ALIASES);
+   if(attendance.classes!=null||attendance.absences!=null)continue;
    const header=E.headerColumns(sheet.rows[E.headerIndex(sheet.rows,GRADE_ALIASES)]||[],GRADE_ALIASES);
    if(header.registration!=null&&header.discipline!=null&&['t1','t2','t3'].some(k=>header[k]!=null))return sheet;
    if(E.consolidatedGrades(sheet.rows))return sheet;
@@ -2289,7 +2323,7 @@ window.Edu = (() => {
  }
  function batchRecord(row,file,line){
   if(file.map.registration==null&&E.headerMatches(file.sheets[file.sheet].rows[file.header],ALIASES.registration).length>1)throw Error('Selecione a coluna CGM correta; há mais de uma identificação no cabeçalho.');
-  const record={documents:{},_line:line,...(row.sourcePage?{_page:row.sourcePage}:{})};
+  const record={documents:{},_line:line,...(row.sourcePage?{_page:row.sourcePage}:{}),...(row.sourceShift?{shift:row.sourceShift}:{}),...(row.sourceMovement?{movement:row.sourceMovement}:{})};
   for(const [key,index] of Object.entries(file.map)){
    const raw=row[index];
    if(raw==null||String(raw).trim()==='')continue;
@@ -2382,7 +2416,7 @@ window.Edu = (() => {
   next.pendingImports||=[];
   const ranks={roster:0,general:1,frequency:2,enrollment:3};
   const files=batchFiles.filter(f=>!f.duplicate&&f.kind!=='grades').sort((a,b)=>(ranks[a.kind]??9)-(ranks[b.kind]??9));
-  const attendanceRows=new Map(),attendanceConflicts=new Set();
+  const attendanceRows=new Map();
   for(const file of files){
    if(file.error||file.parseError||(!file.pending&&!file.sheets?.length))continue;
    for(const record of batchRows(file).records){
@@ -2391,8 +2425,7 @@ window.Edu = (() => {
     const key=registration+'|'+record.period;
     if(!attendanceRows.has(key))attendanceRows.set(key,[]);
     const matches=attendanceRows.get(key);
-    if(matches.some(item=>item.data.classes!==record.classes||item.data.absences!==record.absences))attendanceConflicts.add(key);
-    matches.push({label:file.file,data:{registration,name:record.name,period:record.period,classes:record.classes,absences:record.absences}});
+    matches.push({...record,registration,_fileId:file.id,_source:file.file});
    }
   }
   let enrollmentFile=false;
@@ -2425,9 +2458,14 @@ window.Edu = (() => {
      enrollmentFile=true;
     }
     const {ready,pending}=classifyBatchRecords(records.filter(r=>!file.discarded?.includes(r._line)),file,next.students);
+    const frequencyMovements=[];
     const accepted=ready.filter(record=>{
-     if(!attendanceConflicts.has(record.registration+'|'+record.period))return true;
-     issues.push({file:file.file,line:record._line,name:record.name,registration:record.registration,reason:'Valores de frequência divergentes para este CGM e mês no lote.',records:attendanceRows.get(record.registration+'|'+record.period)});
+     if(record.classes==null&&record.absences==null)return true;
+     const occurrences=attendanceRows.get(record.registration+'|'+record.period)||[{...record,_fileId:file.id}];
+     const decision=E.selectFrequencyOccurrence(occurrences,next.students);
+     if(!decision.selected){pending.push({record,reason:decision.reason,candidates:next.students.filter(s=>s.registration===record.registration)});return false;}
+     if(decision.selected._fileId===file.id&&decision.selected._line===record._line)return true;
+     frequencyMovements.push({record,selected:{file:decision.selected._source,line:decision.selected._line,group:decision.selected.group,shift:decision.selected.shift},reason:'Ocorrência anterior ou repetida preservada; selecionada a matrícula vigente.'});
      return false;
     });
     let added=0,updated=0,conflicts=[];
@@ -2441,7 +2479,7 @@ window.Edu = (() => {
       updated=confirmations.size-previous.length;
      }
     }else if(accepted.length){
-     const changes=file.kind==='roster'?accepted:accepted.map(({group,series,status,rosterDate,...record})=>record);
+     const changes=file.kind==='roster'?accepted:accepted.map(({group,series,status,rosterDate,shift,...record})=>record);
      const result=E.mergeStudentDatasets(next.students,changes,file.file,file.kind==='roster',file.id,true);
      next.students=result.students;added=result.added;updated=result.updated;conflicts=result.conflicts;
      if(file.kind==='roster')E.verifyRosterCoverage(next.students,accepted.filter(r=>!conflicts.some(c=>c.records?.at(-1)?.data.registration===r.registration)));
@@ -2464,7 +2502,8 @@ window.Edu = (() => {
     const date=file.date||new Date().toISOString();
     const old=next.imports.find(r=>r.id===file.id);
     const report={id:file.id,file:file.file,kind:file.kind,date,period:file.period||'',fingerprint:file.fingerprint||null,
-     added:(old?.added||0)+added,updated:(old?.updated||0)+updated,skipped:(old?.skipped||0)+rejected.length+conflicts.length+ready.length-accepted.length+(file.discarded?.length||0),pending:pending.length};
+     added:(old?.added||0)+added,updated:(old?.updated||0)+updated,skipped:(old?.skipped||0)+rejected.length+conflicts.length+ready.length-accepted.length+(file.discarded?.length||0),pending:pending.length,
+     ...((old?.frequencyMovements?.length||frequencyMovements.length)?{frequencyMovements:[...(old?.frequencyMovements||[]),...frequencyMovements]}:{})};
     next.imports=next.imports.filter(r=>r.id!==file.id);
     next.imports.push(report);
     next.pendingImports=next.pendingImports.filter(f=>f.id!==file.id);
@@ -2661,11 +2700,16 @@ window.Edu = (() => {
    select.setCustomValidity('');
    return;
   }
-  rows.forEach((row,index)=>{if(!row.some(v=>v!=null&&String(v).trim()))return;if(row.some(v=>E.normalize(v)==='NENHUM FILTRO APLICADO'))return;let record={documents:{}};try{
+  rows.forEach((row,index)=>{if(!row.some(v=>v!=null&&String(v).trim()))return;if(row.some(v=>E.normalize(v)==='NENHUM FILTRO APLICADO'))return;let record={documents:{},...(row.sourcePage?{_page:row.sourcePage}:{}),...(row.sourceShift?{shift:row.sourceShift}:{}),...(row.sourceMovement?{movement:row.sourceMovement}:{})};try{
    const report=reports.find(f=>index>=f.start&&index<f.end)||reports[0];record._source=report.file;record._importId=report.id;
    for(const [key,col] of Object.entries(map)){const raw=row[col];if(raw==null||String(raw).trim()==='')continue;if(key.startsWith('doc:'))record.documents[key.slice(4)]=E.docStatus(raw);else if(key==='rosterDate'){record.rosterDate=E.dateISO(raw);}else if(key==='birth'){record.birth=E.dateISO(raw);if(record.birth>E.today())throw Error('Nascimento no futuro.');}else if(['classes','absences'].includes(key))record[key]=E.number(raw);else if(key==='period'){record.period=E.month(raw);}else if(key==='series'){record.series=E.series(raw);if(!record.series)throw Error('Série não reconhecida: '+raw);}else if(key==='status')record.status=E.normalize(raw)==='SEM'?'Sem Frequência':String(raw).trim();else record[key]=String(raw).trim();}
    if(record.registration&&!/^[\w.-]{1,40}$/.test(record.registration))throw Error('Matrícula inválida.');if(!record.series&&record.group){const series=E.series(record.group);if(series)record.series=series;}if(importData.kind==='roster'){record._rosterYear=Number(record.rosterDate?.slice(0,4)||db.referenceYear);record.rosterYear=String(record._rosterYear);}if(!record.registration){const matches=record.birth?db.students.filter(s=>s.registration&&E.normalize(s.name)===E.normalize(record.name)&&s.birth===record.birth):[];if(matches.length!==1)throw Error('Confirme o CGM na importação em lote.');record.registration=matches[0].registration;record.name=matches[0].name;}if(record.classes!=null||record.absences!=null)record.period=record.period||importData.period;incoming.push(record);
   }catch(err){const report=reports.find(f=>index>=f.start&&index<f.end)||reports[0];issues.push({importId:report.id,reason:err.message,records:[{label:'Recebido no relatório',data:{registration:row[map.registration],name:row[map.name],raw:Object.fromEntries(Object.entries(map).map(([key,col])=>[FIELDS.find(f=>f[0]===key)?.[1]||key,row[col]]))}}]});}});
+  if(importData.kind!=='roster'){
+   const byMonth=new Map();for(const r of incoming){if(r.classes==null&&r.absences==null)continue;const key=r.registration+'|'+r.period;if(!byMonth.has(key))byMonth.set(key,[]);byMonth.get(key).push(r);}
+   const selected=new Set();for(const records of byMonth.values()){const decision=E.selectFrequencyOccurrence(records,db.students);if(decision.selected)selected.add(decision.selected);else for(const record of records)issues.push({importId:record._importId,reason:decision.reason,records:[{label:'Frequência em revisão',data:record}]});}
+   for(let i=incoming.length-1;i>=0;i--){const r=incoming[i];if((r.classes!=null||r.absences!=null)&&!selected.has(r))incoming.splice(i,1);else for(const key of ['group','series','status','rosterDate','rosterYear','shift'])delete r[key];}
+  }
   let result={students:db.students,added:0,updated:0,conflicts:[]};result.reports=[];for(const report of reports){const part=E.mergeStudentDatasets(result.students,incoming.filter(r=>r._importId===report.id),report.file,importData.kind==='roster',report.id,true);result.students=part.students;result.added+=part.added;result.updated+=part.updated;result.conflicts.push(...part.conflicts);const invalid=issues.filter(i=>i.importId===report.id);result.conflicts.push(...invalid);result.reports.push({id:report.id,file:report.file,kind:importData.kind,added:part.added,updated:part.updated,skipped:part.conflicts.length+invalid.length});}mergePreview=result;
   $('#merge-result').innerHTML=`<h3 class="mt">Resultado da conferência</h3><p><b>${result.added}</b> novos · <b>${result.updated}</b> atualizados · <b>${result.conflicts.length}</b> registros não aplicados</p>${result.conflicts.length?`<details open><summary>Registros que exigem revisão</summary>${renderIssues(result.conflicts)}</details><label class="check"><input id="accept-partial" type="checkbox">Importar apenas os registros válidos; os demais serão ignorados.</label>`:''}<p class="notes">As cobranças e calendários existentes serão preservados. Nenhuma mudança foi gravada ainda.</p><button data-action="apply-import" ${result.added+result.updated===0?'disabled':''}>Aplicar cruzamento</button>`;$('#merge-result').scrollIntoView({block:'nearest'});
  }
