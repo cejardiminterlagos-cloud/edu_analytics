@@ -569,13 +569,16 @@ window.Edu = (() => {
  }
  const gradeKey=r=>JSON.stringify([r.year,r.registration,normalize(r.discipline)]);
  const DISCIPLINE_NAMES={
-  'Arte':['704'], 'Ciências':['301'], 'Geografia':['401'], 'História':['501'], 'Matemática':['201'], 'Redação e Leitura':['367'],
+  'Arte':['704'], 'Ciências':['301'], 'Geografia':['401'], 'História':['501'], 'Matemática':['201'], 'Redação e Leitura':['367','REDACAO E LE','REDACAO/LEITURA'],
   'Educação Física':['601','ED FISICA','EDUC FISICA','EDUCACAO FIS'],
   'Educação Digital e Computação: Programação e IA':['6507','ED DIGITAL','EDUCACAO DIGITAL','ED DIG COMP','ED DIG COMP PROG E IA'],
   'Leitura e Recomposição de Aprendizagem: Língua Portuguesa':['6505','LEITURA REC APREND LINGUA','LEITURA REC APREND LINGUA PORT','LEITURA REC APREND','LEITURA REC'],
-  'Recomposição de Aprendizagem: Língua Portuguesa':['6210','REC APREND LINGUA PORT','RECOMPOSICAO DE APRENDIZAGEM LINGUA'],
+  'Recomposição de Aprendizagem: Língua Portuguesa':['6210','REC APREND LINGUA PORT','RECOMPOSICAO DE APRENDIZAGEM LINGUA','REC APREND PORTUGUES'],
   'Recomposição de Aprendizagem: Matemática':['6211','REC APREND MATEMATICA','REC APREND M'],
-  'Língua Portuguesa':['106','LINGUA PORTU'], 'Língua Inglesa':['1347','LINGUA INGLE'], 'Língua Espanhola':['LINGUA ESPAN'],
+  'Língua Portuguesa':['106','LINGUA PORTU','PORTUGUES'], 'Língua Inglesa':['1347','LINGUA INGLE','INGLES'], 'Língua Espanhola':['LINGUA ESPAN'],
+  'EDUCAÇÃO FINANCEIRA':['299','EDUCACAO FIN'],
+  'FILOSOFIA: ANÁLISE DE TEXTOS FILOSÓFICOS':['6551','FILOSOFIA ANALISE TEXTOS FILOS','FILOSOFIA ANALISE DE TEXTOS','FILOSOFIA ANALISE TEXTOS'],
+  'SOCIOLOGIA: GOVERNO CIDADANIA E SOCIEDADE':['6552','SOCIOLOGIA GOV CID SOCIEDADE'],
   'Ensino Religioso':['ENSINO RELIG'], 'Física':[], 'Química':[], 'Biologia':[], 'Filosofia':[], 'Sociologia':[]
  };
  const subjectToken=s=>normalize(s).replace(/[^A-Z0-9]/g,'');
