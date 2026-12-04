@@ -166,7 +166,7 @@
  </section>
 </div>
 <aside class="sidebar"><a class="brand" href="#painel"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 27V5h15l7 7v15H5Z M19 5v8h8 M10 18h12 M10 23h8" stroke="currentColor" stroke-width="2"/></svg><span>EduAnalytics<small>Jardim Interlagos · 2.0</small></span></a>
-<nav aria-label="Navegação principal"><a href="#acompanhamento">Hoje e atrasados</a><a href="#painel">Visão geral</a><a href="#alunos">Cruzamento de alunos</a><a href="#frequencia">Frequência mensal</a><a href="#seliga">Se Liga!</a><a href="#cobrancas">Cobranças e prazos</a><a href="#importar">Importar e cruzar</a><a href="#calendario">Calendário</a></nav>
+<nav aria-label="Navegação principal"><a href="#acompanhamento">Hoje e atrasados</a><a href="#painel">Visão geral</a><a href="#frequencia">Frequência mensal</a><a href="#seliga">Se Liga!</a><a href="#cobrancas">Cobranças e prazos</a><a href="#importar">Importar e cruzar</a><a href="#calendario">Calendário</a></nav>
 <div class="sidebar-bottom"><span class="local-dot"></span> Arquivos processados neste navegador<p id="storage-status" class="cloud-status" role="status" data-state="pending">Conectando à nuvem…</p><div class="cloud-progress" data-cloud-progress hidden><progress aria-label="Progresso da sincronização" aria-describedby="storage-status"></progress></div><button class="secondary" data-action="cloud-sync">Sincronizar agora</button><button class="secondary" data-action="cloud-signout">Sair da nuvem</button><button class="secondary" data-action="backup">Baixar backup</button></div></aside>
 <main><header class="topbar"><span>Análise de dados escolares</span><label class="year-label">Ano de referência <input id="reference-year" type="number" min="2000" max="2100" aria-label="Ano de referência"></label></header><div id="notice" role="status" aria-live="polite" hidden></div><div id="persistent-warning" hidden></div><div id="view"><h1>EduAnalytics</h1><p>Conectando à nuvem…</p></div></main>
 <dialog id="dossier" aria-labelledby="dossier-title"><div id="dossier-body"></div></dialog>
@@ -2034,7 +2034,7 @@ window.Edu = (() => {
 
  function render(){
   if(localStorage.getItem(CLOUD_LOCK)==='1'&&!cloudReady){$('#view').replaceChildren();$('#dossier').close();return;}
-  route=location.hash.slice(1)||'acompanhamento';if(!['acompanhamento','painel','alunos','frequencia','seliga','cobrancas','importar','calendario'].includes(route))route='painel';
+  route=location.hash.slice(1)||'acompanhamento';if(route==='alunos'){route='painel';history.replaceState(null,'','#painel');}if(!['acompanhamento','painel','frequencia','seliga','cobrancas','importar','calendario'].includes(route))route='painel';
   $$('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+route));
   const activeNav=$('.sidebar nav a.active'),nav=activeNav?.parentElement;
   if(nav&&nav.scrollWidth>nav.clientWidth){
@@ -2043,10 +2043,10 @@ window.Edu = (() => {
   }
   $('#reference-year').value=db.referenceYear;
   if(storageError){$('#persistent-warning').hidden=false;$('#persistent-warning').className='message';$('#persistent-warning').textContent=storageError;}
-  if(route==='painel'||route==='alunos'){
+  if(route==='painel'){
    const rows=filtered();
-   const report=route==='painel'?enrollmentForReferenceYear():null,enrollment=report?E.enrollmentSummary(studentsForReferenceYear(),report):null;
-   $('#view').innerHTML=`<div class="heading"><div><h1>${route==='painel'?'Visão geral':'Cruzamento de alunos'}</h1><p>Frequência, matrícula e pendências da escola.</p><p class="notes" id="dashboard-sync">${cloudUpdatedAt?'Última sincronização · '+h(new Date(cloudUpdatedAt).toLocaleString('pt-BR')):'Consulte o estado de sincronização na barra lateral.'}</p></div><div class="actions"><button class="secondary" data-action="export">Exportar CSV</button><button class="secondary" data-action="export-pdf">Exportar PDF</button><button data-action="go-import">Importar dados</button></div></div>${filterBar()}${route==='painel'?kpis(rows,report,enrollment)+enrollmentPanel(report,enrollment)+`<details class="dashboard-more"><summary>Indicadores complementares</summary>${charts(rows)}</details>`:''}<h2>Alunos no recorte</h2>${table(rows)}${methodology()}<p class="notes">Base inicial real: ${h(db.seedDescription||'relatórios fornecidos pelo usuário')}. Campos ausentes permanecem não informados.</p>`;
+   const report=enrollmentForReferenceYear(),enrollment=report?E.enrollmentSummary(studentsForReferenceYear(),report):null;
+   $('#view').innerHTML=`<div class="heading"><div><h1>Visão geral</h1><p>Frequência, matrícula e pendências da escola.</p><p class="notes" id="dashboard-sync">${cloudUpdatedAt?'Última sincronização · '+h(new Date(cloudUpdatedAt).toLocaleString('pt-BR')):'Consulte o estado de sincronização na barra lateral.'}</p></div><div class="actions"><button class="secondary" data-action="export">Exportar CSV</button><button class="secondary" data-action="export-pdf">Exportar PDF</button><button data-action="go-import">Importar dados</button></div></div>${filterBar()}${kpis(rows,report,enrollment)}${enrollmentPanel(report,enrollment)}<details class="dashboard-more"><summary>Indicadores complementares</summary>${charts(rows)}</details><h2>Alunos no recorte</h2>${table(rows)}${methodology()}<p class="notes">Base inicial real: ${h(db.seedDescription||'relatórios fornecidos pelo usuário')}. Campos ausentes permanecem não informados.</p>`;
   }else if(route==='acompanhamento')renderWorkQueue();else if(route==='seliga')renderGrades();else if(route==='frequencia')renderMonthly();else if(route==='importar')renderImport();else if(route==='calendario')renderCalendar();else renderCharges();
  }
  const monthLabel=p=>p?new Date(p+'-01T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'}):'Mês não selecionado';
@@ -3018,13 +3018,13 @@ window.Edu = (() => {
   if(a==='work-export'){exportWorkQueue();return;}
   if(a==='work-evidence'||a==='work-contact'){openStudent(btn.dataset.id);showDossierTab(a==='work-evidence'?(v==='frequency'?'attendance':'documents'):'documents');if(a==='work-contact'){if(btn.dataset.chargeId){const form=$('.charge-update[data-id='+JSON.stringify(btn.dataset.chargeId)+']');form?.elements.note.focus();form?.scrollIntoView({block:'nearest'});}else{setChargeReason(v);$('#charge-date').focus();$('#charge-form').scrollIntoView({block:'nearest'});}}return;}
   if(a==='student'){openStudent(btn.dataset.id);return;}if(a==='export'){exportFiltered();return;}if(a==='export-pdf'||a==='export-monthly-pdf'){await printRecorte(a==='export-monthly-pdf');return;}if(a==='export-monthly'){exportMonthly();return;}if(a==='backup'){download('eduanalytics-backup-'+E.today()+'.json',JSON.stringify(db,null,2),'application/json');return;}if(a==='template'){download('modelo-'+v+'.csv',E.toCSV([templates[v]]));return;}
-  if(a==='enrollment-filter'){filters.enrollment=v;page=1;location.hash='alunos';render();return;}
+  if(a==='enrollment-filter'){filters.enrollment=v;page=1;location.hash='painel';render();return;}
   if(a==='monthly-below75'){monthlyFilters.below75=!monthlyFilters.below75;page=1;render();$('[data-action="monthly-below75"]')?.focus();return;}
-  if(a==='work-filter'){filters.work=v;page=1;location.hash='alunos';render();return;}
+  if(a==='work-filter'){filters.work=v;page=1;location.hash='painel';render();return;}
   if(a==='remove-filter'){if(Object.hasOwn(filters,v)){filters[v]='';page=1;render();}return;}
   if(a==='clear-filters'){filters={search:'',series:'',group:'',freq:'',dist:'',docs:'',alerts:'',enrollment:'',work:'',status:'',course:'',support:'',foreign:'',period:''};page=1;render();return;}
-  if(a==='kpi'){if(v==='critical')filters.freq='Crítico';if(v==='distortion')filters.dist='sim';if(v==='documents')filters.docs='pendente';page=1;location.hash='alunos';render();return;}
-  if(a==='matrix'){filters.alerts=v;page=1;location.hash='alunos';render();return;}
+  if(a==='kpi'){if(v==='critical')filters.freq='Crítico';if(v==='distortion')filters.dist='sim';if(v==='documents')filters.docs='pendente';page=1;location.hash='painel';render();return;}
+  if(a==='matrix'){filters.alerts=v;page=1;location.hash='painel';render();return;}
   if(a==='prev'||a==='next'){const target=btn.closest('.page-footer')?.dataset.results;page+=a==='next'?1:-1;render();if(target)document.getElementById(target)?.scrollIntoView({block:'start'});return;}
   if(a==='toggle-doc'){const next=clone(db),s=next.students.find(x=>x.id===studentId),before=s.documents[v]??null,after=before==='ENTREGUE'?'PENDENTE':'ENTREGUE';s.documents[v]=after;s.history.push({date:new Date().toISOString(),source:'Conferência manual',changes:[{field:E.DOCS[v],before,after}]});s.sources['document:'+v]='Conferência manual';await save(next);openStudent(studentId);render();return;}
   if(a==='print'){printStudent();return;}
