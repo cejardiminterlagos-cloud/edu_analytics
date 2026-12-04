@@ -10,7 +10,7 @@ const old={students:[{id:'1',name:'Antes'}],grades:[]},edited={students:[{id:'1'
 const remote={revision:2,payload:{students:[{id:'1',name:'Nuvem'}],grades:[]}};
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
 function environment(){
- const env={db:structuredClone(old),storageError:'',savingLocal:false,cloudUser:{email:'test'},cloudReady:true,cloudBlocked:false,cloudRevision:1,cloudBase:old,cloudConflict:null,cloudAuthPromise:null,cloudQueue:Promise.resolve(),
+ const env={E:{importChanges:()=>[],uid:()=> 'journal'},suppressImportJournal:false,db:structuredClone(old),storageError:'',savingLocal:false,cloudUser:{email:'test'},cloudReady:true,cloudBlocked:false,cloudRevision:1,cloudBase:old,cloudConflict:null,cloudAuthPromise:null,cloudQueue:Promise.resolve(),
   clone:structuredClone,validateDB:v=>v,readCloudMeta:()=>({revision:1,hash:'old'}),hashDB:async()=> 'old',fetchCloudRow:async()=>structuredClone(remote),
   notify(){},cloudStatus(){},showCloudGate(){},hideCloudGate(){},render(){},recoverNames:async()=>{},storeCloudMeta:async()=>{},localStorage:{removeItem(){}},CLOUD_LOCK:'test',
   persistLocal:async next=>{env.persisted=structuredClone(next);},queueCloudSave(){},enterCloudConflict(){env.conflicted=true;}};

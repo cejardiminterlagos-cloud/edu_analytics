@@ -22,6 +22,7 @@
  #grades-pdf-links tr.grade-link-conflict td{background:#fff0ed;border-bottom-color:#d99a8d}#grades-pdf-links [aria-invalid="true"]{border:2px solid #a52e22}.grade-link-message{color:#8c241a;font-weight:600;margin:6px 0 0}#grade-link-conflicts:empty{display:none}
  #grades-pdf-links tr.grade-link-consolidated td{background:#fff6dc}#grades-pdf-links .grade-link-consolidated .grade-link-message{color:#725011}
  .grade-name-differences{margin-top:8px;padding:10px;border:1px solid #b85c3b;border-radius:5px;background:#fff8ed;min-width:240px}.grade-name-differences ul{padding-left:18px;margin:8px 0}.grade-name-differences li{margin-bottom:8px}.grade-name-differences span{font-size:12px;color:#65422c}
+#cloud-conflict-summary{overflow-wrap:anywhere}#cloud-conflict-summary select{min-width:0;max-width:100%}
 </style>
 <style id="cloud-styles">.cloud-progress{margin:8px 0}.cloud-progress progress{display:block;width:100%;height:10px;accent-color:#367860}.cloud-card .cloud-progress span{display:block;margin-top:5px;color:#52645a;font-size:13px}.cloud-card button{min-height:44px;padding:8px 14px;line-height:1.35;white-space:normal}.cloud-card button:not(.secondary){background:#215d49;color:#fff;border-color:#215d49}.cloud-card button:not(.secondary):enabled:hover{background:#174333}.cloud-card button:disabled{opacity:1;cursor:wait}.cloud-card button:not(.secondary):disabled{background:#386e5b;border-color:#386e5b}.cloud-gate{overflow:auto}.cloud-status[data-state="busy"]{color:inherit}.cloud-gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:#f4f5f0}.cloud-gate[hidden]{display:none}.cloud-card{width:min(520px,100%);padding:28px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 18px 60px #15251a22}.cloud-card h1{margin:0 0 10px;font-size:24px}.cloud-card p{color:var(--muted);line-height:1.5}.cloud-card form{display:grid;gap:12px}.cloud-card input{width:100%;padding:10px;border:1px solid var(--border);border-radius:6px}.cloud-card .cloud-message{min-height:24px;margin-bottom:0}.cloud-card .cloud-message[data-state="error"]{color:#a52b1d}.cloud-card .cloud-message[data-state="pending"]{color:#80540d}.cloud-card .cloud-actions{display:flex;gap:10px;flex-wrap:wrap}.cloud-status{font-size:12px;line-height:1.4;color:var(--muted)}.cloud-status[data-state="ok"]{color:#215d49}.cloud-status[data-state="error"]{color:#a52b1d}.cloud-status[data-state="pending"]{color:#80540d}</style>
 <style id="eduanalytics-v2">
@@ -161,7 +162,7 @@
   <button type="button" class="secondary mt" data-action="cloud-local-only">Continuar somente neste navegador</button>
   <p id="cloud-message" class="cloud-message" role="status" aria-live="polite">Aguardando conexão segura…</p>
   <div class="cloud-progress" data-cloud-progress="login" hidden><progress aria-label="Progresso da sincronização"></progress><span></span></div>
-  <section id="cloud-conflict" hidden><h2>Há dados locais e na nuvem</h2><div id="cloud-conflict-summary"></div><div class="cloud-actions"><button type="button" data-action="cloud-use-cloud">Baixar backup local e carregar nuvem</button><button type="button" class="secondary" data-action="cloud-use-local">Substituir nuvem por este dispositivo</button></div></section>
+  <section id="cloud-conflict" hidden><h2>Há dados locais e na nuvem</h2><div id="cloud-conflict-summary"></div><div class="cloud-actions"><button type="button" data-action="cloud-use-cloud">Baixar backup local e carregar nuvem</button><button type="button" class="secondary" data-action="cloud-use-local">Conciliar alterações escolhidas</button></div></section>
  </section>
 </div>
 <aside class="sidebar"><a class="brand" href="#painel"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 27V5h15l7 7v15H5Z M19 5v8h8 M10 18h12 M10 23h8" stroke="currentColor" stroke-width="2"/></svg><span>EduAnalytics<small>Jardim Interlagos · 2.0</small></span></a>
@@ -1096,7 +1097,64 @@ window.Edu = (() => {
   return {p_grades:after.filter(r=>JSON.stringify(payload(old.get(gradeKey(r))||{notes:[]}))!==JSON.stringify(payload(r))).map(payload),p_removed_grades:before.filter(r=>!current.has(gradeKey(r))).map(r=>({year:r.year,registration:r.registration,disciplineKey:normalize(r.discipline)}))};
  }
 
- return {workQueue,CHARGE_STATUSES,selectFrequencyOccurrence,subjectView,curriculumSubjectNames,curriculumColumns,canonicalSubject,reconcileSubjects,combineGradeSheets,headerMatches,headerColumns,headerIndex,parseConsolidatedGradePDF,combineImageGrades,recoverStudentProfile,hasStudentIdentity,verifyRosterCoverage,recoverStudentNames,confirmedAbsence,overallGrade,consolidatedGrades,consolidatedGradeRemovals,imageGradeStudents,imageGradeRows,imageGradeSubjects,imageGradeEdges,gradeDistribution,consolidateGradeCalls,gradeDelta,parseGradePDF,suggestGradeLink,GRADE_LEVELS,gradeNumber,importGradeNumber,gradeSummary,gradeKey,validateGrades,mergeGrades,parseGrades,DOCS,IDEAL,LABELS,SPECIAL_COURSES,matchSpecialCourses,activeRosterStatus,isActiveRosterStudent,rosterPriority,normalize,esc,uid,today,dateISO,parseCSV,toCSV,series,number,docStatus,pending,metrics,isFinalYear,enrollmentSummary,month,migrateFrequency,monthlySummary,mergeStudentDatasets,validateEvents,deadline};
+
+ // Stable keys keep independent edits separate, including each protected grade term.
+ function safetyTree(value,unpack=false,path=[]){
+  const field=path.at(-1),keys={students:r=>r.id,charges:r=>r.id,imports:r=>r.id,pendingImports:r=>r.id,importUndo:r=>r.id,grades:r=>gradeKey(r),gradeCurricula:r=>JSON.stringify([r.year,normalize(r.group)]),records:r=>r.registration};
+  if(!unpack&&Array.isArray(value)&&keys[field]&&value.every(r=>r&&keys[field](r)!=null)){
+   const entries=value.map(r=>[String(keys[field](r)),safetyTree(r,false,[...path,'@'])]);
+   if(new Set(entries.map(e=>e[0])).size!==entries.length)throw Error('Identidades duplicadas em '+field+'. Confira a base.');
+   return Object.fromEntries(entries);
+  }
+  if(unpack&&value&&typeof value==='object'&&!Array.isArray(value)&&keys[field])return Object.values(value).map(r=>safetyTree(r,true,[...path,'@']));
+  if(Array.isArray(value))return value.map((r,i)=>safetyTree(r,unpack,[...path,String(i)]));
+  if(value&&typeof value==='object'){
+   const out=Object.fromEntries(Object.entries(value).map(([k,v])=>[k,safetyTree(v,unpack,[...path,k])]));
+   if(!unpack&&field==='@'&&path.at(-2)==='grades'){out.terms=Object.fromEntries([0,1,2].map(i=>[i,{value:value.notes[i],manual:!!value.manual?.[i]}]));delete out.notes;delete out.manual;}
+   else if(unpack&&field==='@'&&path.at(-2)==='grades'&&out.terms){out.notes=[0,1,2].map(i=>out.terms[i].value);out.manual=[0,1,2].map(i=>out.terms[i].manual);delete out.terms;}
+   return out;
+  }
+  return value;
+ }
+ function safetyEqual(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&safetyEqual(a[k],b[k]));}
+ function mergeSnapshots(base,local,remote,choices={}){
+  const conflicts=[],object=v=>v&&typeof v==='object'&&!Array.isArray(v),own=(v,k)=>v&&Object.hasOwn(v,k)?v[k]:undefined;
+  function merge(b,l,r,path){
+   if(safetyEqual(l,r))return l;if(base&&safetyEqual(l,b))return r;if(base&&safetyEqual(r,b))return l;
+   if(object(l)&&object(r)&&(b===undefined||object(b))&&path.at(-2)!=='terms')return Object.fromEntries([...new Set([...Object.keys(b||{}),...Object.keys(l),...Object.keys(r)])].map(k=>[k,merge(own(b,k),own(l,k),own(r,k),[...path,k])]).filter(e=>e[1]!==undefined));
+   if(/history$/i.test(path.at(-1)||'')&&Array.isArray(l)&&Array.isArray(r)&&(!b||Array.isArray(b)&&b.every(x=>l.some(y=>safetyEqual(x,y))&&r.some(y=>safetyEqual(x,y)))))return [...l,...r.filter(x=>!l.some(y=>safetyEqual(x,y)))];
+   // Without an ancestor, absence cannot prove deletion.
+   if(!base&&(l===undefined||r===undefined))return l===undefined?r:l;
+   const key=JSON.stringify(path),choice=Object.hasOwn(choices,key)?choices[key]:null;if(choice==='local')return l;if(choice==='remote')return r;
+   conflicts.push({key,path,local:l,remote:r});return l;
+  }
+  return {merged:safetyTree(merge(base?safetyTree(base):undefined,safetyTree(local),safetyTree(remote),[]),true),conflicts};
+ }
+ function importChanges(before,after){
+  const changes=[],own=(v,k)=>Object.hasOwn(v,k)?v[k]:undefined;
+  function diff(b,a,path){
+   if(safetyEqual(b,a)||['importUndo','imports','pendingImports'].includes(path[0])||/history$/i.test(path.at(-1)||''))return;
+   const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+   if(object(b)&&object(a)&&path.at(-2)!=='terms')for(const k of new Set([...Object.keys(b),...Object.keys(a)]))diff(own(b,k),own(a,k),[...path,k]);
+   else changes.push({path,before:b===undefined?{present:false}:{present:true,value:b},after:a===undefined?{present:false}:{present:true,value:a}});
+  }
+  diff(safetyTree(before),safetyTree(after),[]);return changes;
+ }
+ function undoImport(current,operation){
+  const tree=safetyTree(current),skipped=[],restored=[];
+  for(const change of operation.changes){
+   const {path,before,after}=change;
+   if(!Array.isArray(path)||!path.length||path.some(k=>typeof k!=='string'||['__proto__','constructor','prototype'].includes(k))||['importUndo','imports'].includes(path[0])||!before||!after)throw Error('Registro de reversão inválido.');
+   let parent=tree;for(const k of path.slice(0,-1))parent=parent&&Object.hasOwn(parent,k)?parent[k]:undefined;
+   const key=path.at(-1),present=!!parent&&Object.hasOwn(parent,key),value=present?parent[key]:undefined;
+   const dependent=path[0]==='students'&&path.length===2&&!before.present&&value&&((current.charges||[]).some(c=>c.studentId===value.id)||(current.grades||[]).some(g=>g.registration===value.registration));
+   if(!parent||present!==after.present||present&&!safetyEqual(value,after.value)||dependent){skipped.push(path);continue;}
+   if(before.present)Object.defineProperty(parent,key,{value:structuredClone(before.value),enumerable:true,writable:true,configurable:true});else delete parent[key];restored.push(path);
+  }
+  return {next:safetyTree(tree,true),restored,skipped};
+ }
+
+ return {safetyTree,safetyEqual,mergeSnapshots,importChanges,undoImport,workQueue,CHARGE_STATUSES,selectFrequencyOccurrence,subjectView,curriculumSubjectNames,curriculumColumns,canonicalSubject,reconcileSubjects,combineGradeSheets,headerMatches,headerColumns,headerIndex,parseConsolidatedGradePDF,combineImageGrades,recoverStudentProfile,hasStudentIdentity,verifyRosterCoverage,recoverStudentNames,confirmedAbsence,overallGrade,consolidatedGrades,consolidatedGradeRemovals,imageGradeStudents,imageGradeRows,imageGradeSubjects,imageGradeEdges,gradeDistribution,consolidateGradeCalls,gradeDelta,parseGradePDF,suggestGradeLink,GRADE_LEVELS,gradeNumber,importGradeNumber,gradeSummary,gradeKey,validateGrades,mergeGrades,parseGrades,DOCS,IDEAL,LABELS,SPECIAL_COURSES,matchSpecialCourses,activeRosterStatus,isActiveRosterStudent,rosterPriority,normalize,esc,uid,today,dateISO,parseCSV,toCSV,series,number,docStatus,pending,metrics,isFinalYear,enrollmentSummary,month,migrateFrequency,monthlySummary,mergeStudentDatasets,validateEvents,deadline};
 })();
 </script>
 <script id="application">'use strict';
@@ -1123,6 +1181,14 @@ window.Edu = (() => {
    !Array.isArray(file.pending)||file.pending.some(row=>!row||!Number.isInteger(row._line)||row._line<1)
   )))throw Error('Lotes pendentes inválidos no backup.');
   if(v?.version!==1||!Array.isArray(v.students)||!Array.isArray(v.charges)||!v.calendars||typeof v.calendars!=='object'||!Number.isInteger(v.referenceYear)||v.referenceYear<2000||v.referenceYear>2100||v.students.length>50000)throw Error('Backup incompatível.');
+  if(v.importUndo!==undefined){
+   const seen=new Set(),roots=new Set(['students','charges','grades','gradeCurricula','calendars','calendarHistory','enrollment','enrollmentHistory','referenceYear']);
+   if(!Array.isArray(v.importUndo)||v.importUndo.length>50000)throw Error('Histórico de reversões inválido.');
+   for(const operation of v.importUndo){
+    if(!operation||typeof operation.id!=='string'||seen.has(operation.id)||typeof operation.label!=='string'||!Array.isArray(operation.reportIds)||operation.reportIds.some(id=>typeof id!=='string')||!Array.isArray(operation.changes)||operation.changes.length>1000000)throw Error('Lote de reversão inválido.');seen.add(operation.id);
+    for(const c of operation.changes)if(!c||!Array.isArray(c.path)||!c.path.length||c.path.length>30||!roots.has(c.path[0])||c.path.some(k=>typeof k!=='string'||['__proto__','prototype','constructor'].includes(k))||[c.before,c.after].some(v=>!v||typeof v.present!=='boolean'||v.present&&!Object.hasOwn(v,'value')))throw Error('Alteração de reversão inválida.');
+   }
+  }
   const ids=new Set(),regs=new Set();
   for(const s of v.students){if(typeof s.id!=='string'||!s.id||ids.has(s.id)||typeof s.name!=='string'||typeof s.registration!=='string'||!s.documents||typeof s.documents!=='object'||!Array.isArray(s.history)||!s.sources)throw Error('Cadastro inválido no backup.');ids.add(s.id);if(s.registration){if(regs.has(s.registration))throw Error('Matrícula duplicada no backup.');regs.add(s.registration);}if(s.birth)E.dateISO(s.birth);for(const k of ['classes','absences'])if(s[k]!=null)E.number(s[k]);if(s.classes!=null&&s.absences!=null&&s.absences>s.classes)throw Error('Frequência inválida no backup.');for(const [k,val] of Object.entries(s.documents))if(!E.DOCS[k]||(val!==null&&!['ENTREGUE','PENDENTE','DESATUALIZADO','AGUARDANDO VALIDAÇÃO','NÃO APLICÁVEL'].includes(val)))throw Error('Documento inválido no backup.');}
   for(const [year,c] of Object.entries(v.calendars)){c.events=E.validateEvents(c.events,Number(year));if(typeof c.reviewed!=='boolean')throw Error('Calendário inválido.');}
@@ -1155,15 +1221,27 @@ window.Edu = (() => {
   await new Promise((resolve,reject)=>{
    const transaction=database.transaction('state','readwrite'),store=transaction.objectStore('state');
    const request=store.get(KEY);
-   let conflict=false;
+   let conflict=false,writeError;
    request.onsuccess=()=>{
     if((request.result?.revision??null)!==expected){conflict=true;transaction.abort();return;}
-    store.put({revision,payload:next},KEY);
+    try{store.put({revision,payload:next},KEY);}catch(err){writeError=err;transaction.abort();}
    };
    transaction.oncomplete=()=>resolve();
-   transaction.onabort=()=>reject(conflict?Error('A base foi atualizada em outra aba. Recarregue a página antes de aplicar a alteração.'):transaction.error||Error('O navegador interrompeu a gravação.'));
+   transaction.onabort=()=>reject(writeError||(conflict?Error('A base foi atualizada em outra aba. Recarregue a página antes de aplicar a alteração.'):transaction.error||Error('O navegador interrompeu a gravação.')));
   });
   localRevision=revision;
+ }
+ async function safetyRecord(key,value){
+  const database=await openLocalDatabase();
+  return new Promise((resolve,reject)=>{const tx=database.transaction('state',value===undefined?'readonly':'readwrite'),store=tx.objectStore('state'),request=value===undefined?store.get(key):store.put(value,key);tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error||Error('Cópia de segurança não foi gravada.'));tx.onerror=()=>{};});
+ }
+ async function replaceSafely(next,label,expected=db){
+  validateDB(next);if(db!==expected||savingLocal)throw Error('A base mudou. Confira novamente.');
+  await safetyRecord('recovery',{date:new Date().toISOString(),payload:clone(db)});
+  if(db!==expected||savingLocal)throw Error('A base mudou. Confira novamente.');
+  download('eduanalytics-antes-'+E.today()+'.json',JSON.stringify(db,null,2),'application/json');
+  suppressImportJournal=true;try{await save(next);}finally{suppressImportJournal=false;}
+  render();notify(label);
  }
  async function load(){
   try{
@@ -1181,11 +1259,15 @@ window.Edu = (() => {
    storageError='Não foi possível carregar a base local. Recarregue antes de editar. '+err.message;
   }
  }
+ let suppressImportJournal=false;
  async function save(next){
   if(storageError)throw Error(storageError);
   if(savingLocal)throw Error('Aguarde a gravação em andamento e tente novamente.');
   savingLocal=true;
-  try{validateDB(next);await persistLocal(next);db=next;}
+  try{validateDB(next);
+   const reports=(next.imports||[]).filter(r=>!(db.imports||[]).some(old=>old.id===r.id));
+   if(reports.length&&!suppressImportJournal){const changes=E.importChanges(db,next);if(changes.length)next.importUndo=[...(next.importUndo||[]),{id:E.uid(),date:new Date().toISOString(),label:reports.map(r=>r.file).join(' · '),reportIds:reports.map(r=>r.id),changes}];}
+   await persistLocal(next);db=next;}
   catch(err){throw Error('Alteração não salva no navegador. '+err.message);}
   finally{savingLocal=false;}
   if(cloudReady&&!cloudBlocked)queueCloudSave(next);
@@ -1212,6 +1294,7 @@ window.Edu = (() => {
   function readCloudMeta(){try{return JSON.parse(localStorage.getItem(CLOUD_META)||'null');}catch{return null;}}
   let cloudBase=null,cloudUpdatedAt=null;
   async function storeCloudMeta(snapshot,revision,updatedAt){
+   await safetyRecord('cloud-base',{workspace:CLOUD_WORKSPACE,revision,payload:snapshot});
    localStorage.setItem(CLOUD_META,JSON.stringify({revision,hash:await hashDB(snapshot)}));
    cloudBase=snapshot;
    cloudUpdatedAt=updatedAt||cloudUpdatedAt;
@@ -1292,19 +1375,14 @@ window.Edu = (() => {
   }
   async function activateCloud(row,expected=db){if(!cloudUser)return;if(db!==expected||savingLocal)throw Error('Os dados locais mudaram durante a sincronização. Nenhuma alteração foi substituída; sincronize novamente.');const next=validateDB(clone(row.payload));savingLocal=true;try{await persistLocal(next);if(!cloudUser)return;db=next;cloudRevision=Number(row.revision);cloudReady=true;cloudBlocked=false;cloudConflict=null;await storeCloudMeta(next,cloudRevision,row.updated_at);cloudBase=row.payload;localStorage.removeItem(CLOUD_LOCK);hideCloudGate();render();cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');}finally{savingLocal=false;}await recoverNames();}
   function enterCloudConflict(remote,local){
-   cloudConflict={remote,local:clone(local)};cloudReady=false;cloudBlocked=true;
-   $('#cloud-login').hidden=true;$('#cloud-conflict').hidden=false;
-   const differences=cloudChanges(local,remote.payload);
-   const students=new Map([...local.students,...remote.payload.students].map(s=>[s.id,s]));
-   const ids=[...new Set([...differences.p_students.map(s=>s.id),...differences.p_removed_students])];
-   const grades=[...differences.p_grades,...differences.p_removed_grades];
-   const details=ids.map(id=>students.get(id)).map(s=>[s.name,s.registration&&'CGM '+s.registration].filter(Boolean).join(' · ')||'Cadastro sem identificação');
-   const changes=[`${ids.length} cadastro(s)`,`${grades.length} registro(s) de notas`,`${Object.keys(differences.p_fields).length+differences.p_removed_fields.length} seção(ões) compartilhada(s)`];
-   $('#cloud-conflict-summary').innerHTML=`Revisão da nuvem ${h(remote.revision)}. Diferenças entre as versões: ${h(changes.join(' · '))}.${details.length?` <details><summary>Cadastros com diferenças (${details.length})</summary><ul>${details.slice(0,20).map(name=>`<li>${h(name)}</li>`).join('')}</ul>${details.length>20?`<p>Mais ${details.length-20} cadastro(s) com diferenças.</p>`:''}</details>`:''}`;
-   showCloudGate('Sincronização pausada para evitar sobrescrever dados.');cloudStatus('Conflito: escolha uma versão para continuar.','error');
+   local=db;const review=E.mergeSnapshots(cloudBase,local,remote.payload);
+   cloudConflict={remote,local:clone(local),expected:db,review};cloudReady=false;cloudBlocked=true;
+   $('#cloud-conflict-summary').innerHTML=`<p>Alterações compatíveis serão combinadas. ${review.conflicts.length} diferença(s) precisam de escolha explícita.</p>`+review.conflicts.map((c,i)=>`<label class="full">${h(c.path.join(' / '))}<select data-merge-choice="${i}"><option value="">Escolha qual valor preservar</option><option value="local">Dispositivo: ${h(JSON.stringify(c.local)??'removido')}</option><option value="remote">Nuvem: ${h(JSON.stringify(c.remote)??'removido')}</option></select></label>`).join('');
+   showCloudGate('Conciliação: alterações compatíveis dos dispositivos serão preservadas.');cloudStatus('Conciliação pendente.','pending');
+   if(!review.conflicts.length)queueMicrotask(()=>useLocalVersion().catch(err=>{cloudBlocked=true;notify('Conciliação não concluída: '+err.message,true);}));
   }
-  async function uploadLocal(snapshot,expectedRevision,base=cloudBase){const result=await updateCloud(snapshot,expectedRevision,base);if(!cloudUser)return false;if(!result){const latest=await fetchCloudRow();if(latest)enterCloudConflict(latest,snapshot);else throw Error('A base na nuvem foi removida durante a sincronização.');return false;}cloudRevision=Number(result.revision);cloudReady=true;cloudBlocked=false;cloudConflict=null;await storeCloudMeta(snapshot,cloudRevision,result.updated_at);localStorage.removeItem(CLOUD_LOCK);hideCloudGate();cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');return true;}
-  async function reconcileCloud(){if(storageError)throw Error(storageError);const local=db,localHash=await hashDB(local),meta=readCloudMeta();let remote=await fetchCloudRow();if(!cloudUser)return;
+  async function uploadLocal(snapshot,expectedRevision,base=cloudBase){const result=await updateCloud(snapshot,expectedRevision,base);if(!cloudUser)return false;if(!result){const latest=await fetchCloudRow();if(latest)enterCloudConflict(latest,db);else throw Error('A base na nuvem foi removida durante a sincronização.');return false;}cloudRevision=Number(result.revision);cloudReady=true;cloudBlocked=false;cloudConflict=null;await storeCloudMeta(snapshot,cloudRevision,result.updated_at);localStorage.removeItem(CLOUD_LOCK);hideCloudGate();cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');return true;}
+  async function reconcileCloud(){if(storageError)throw Error(storageError);const local=db,localHash=await hashDB(local),meta=readCloudMeta();let remote=await fetchCloudRow();if(!cloudUser)return;const ancestor=await safetyRecord('cloud-base');cloudBase=null;if(ancestor?.workspace===CLOUD_WORKSPACE&&Number(ancestor.revision)===Number(meta?.revision)&&await hashDB(ancestor.payload)===meta?.hash)cloudBase=ancestor.payload;
    if(!remote){try{remote=await insertCloud(local);remote={...remote,payload:local};cloudRevision=Number(remote.revision);cloudReady=true;await storeCloudMeta(local,cloudRevision,remote.updated_at);localStorage.removeItem(CLOUD_LOCK);hideCloudGate();render();cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');return;}catch(err){if(err.code!=='23505')throw err;remote=await fetchCloudRow();if(!remote)throw err;}}
    const cloudData=validateDB(clone(remote.payload)),remoteHash=await hashDB(cloudData);if(db!==local)throw Error('Os dados locais mudaram durante a leitura. Sincronize novamente.');if(localHash===remoteHash||blankDB(local)||meta?.hash===localHash){await activateCloud(remote,local);return;}
    if(meta&&Number(meta.revision)===Number(remote.revision)){
@@ -1318,7 +1396,15 @@ window.Edu = (() => {
   function queueCloudSave(snapshot){const id=++cloudSaveId,copy=clone(snapshot);cloudStatus('Preparando alterações para sincronizar…','busy');cloudQueue=cloudQueue.catch(()=>{}).then(async()=>{if(!cloudReady||cloudBlocked||id!==cloudSaveId)return;try{const saved=await updateCloud(copy,cloudRevision);if(!cloudUser)return;if(!saved){const remote=await fetchCloudRow();if(remote)enterCloudConflict(remote,db);else throw Error('O registro da nuvem não foi encontrado.');return;}cloudRevision=Number(saved.revision);await storeCloudMeta(copy,cloudRevision,saved.updated_at);if(id===cloudSaveId)cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');}catch(err){cloudBlocked=true;cloudStatus('Falha na nuvem. As alterações locais foram mantidas; tente sincronizar novamente.','error');notify('Não foi possível sincronizar com a nuvem: '+err.message,true);}});}
   async function syncCloudNow(){if(storageError||savingLocal){notify(storageError||'Aguarde a gravação local.',true);return;}if(!cloudUser){showCloudGate('Entre com o e-mail institucional para sincronizar.');return;}if(cloudConflict){showCloudGate('Escolha qual versão manter antes de continuar.');return;}if(cloudAuthPromise){await cloudAuthPromise;return;}await cloudQueue.catch(()=>{});if(!cloudUser||cloudConflict)return;cloudBlocked=false;try{if(cloudRevision===null||!cloudBase){await handleCloudSession(cloudUser);return;}const local=db,meta=readCloudMeta();cloudStatus('Conferindo alterações locais…','busy');if(meta&&Number(meta.revision)===cloudRevision&&meta.hash!==await hashDB(local)){if(!cloudUser)return;const ok=await uploadLocal(local,cloudRevision);if(ok)notify('Dados sincronizados com a nuvem.');return;}cloudStatus('Lendo a base compartilhada…','busy');const row=await fetchCloudRow();if(!cloudUser)return;if(!row){const inserted=await insertCloud(db);cloudRevision=Number(inserted.revision);await storeCloudMeta(db,cloudRevision,inserted.updated_at);cloudReady=true;cloudStatus('Nuvem sincronizada · '+cloudUser.email,'ok');return;}if(cloudRevision!=null&&Number(row.revision)!==cloudRevision){const local=db,meta=readCloudMeta();if(meta?.hash===await hashDB(local))await activateCloud(row,local);else enterCloudConflict(row,local);return;}cloudReady=true;cloudBlocked=false;const ok=await uploadLocal(db,Number(row.revision),row.payload);if(ok)notify('Dados sincronizados com a nuvem.');}catch(err){cloudBlocked=true;cloudStatus('Falha na nuvem: '+err.message,'error');notify('Falha ao sincronizar: '+err.message,true);}}
   async function useCloudVersion(){if(!cloudConflict)return;const{remote,local}=cloudConflict;download('eduanalytics-backup-local-'+E.today()+'.json',JSON.stringify(local,null,2),'application/json');await activateCloud(remote);notify('Dados da nuvem carregados; backup local baixado.');}
-  async function useLocalVersion(){if(!cloudConflict)return;if(!confirm('Substituir a versão compartilhada na nuvem pelos dados deste dispositivo? A versão da nuvem será substituída.'))return;const{remote,local}=cloudConflict;try{if(!await uploadLocal(local,Number(remote.revision),remote.payload))return;db=local;render();notify('Dados deste dispositivo enviados à nuvem.');}catch(err){cloudStatus('Não foi possível substituir a versão da nuvem: '+err.message,'error');}}
+  async function useLocalVersion(){
+   if(!cloudConflict)return;const conflict=cloudConflict,{remote,local,expected,review}=conflict,choices={};
+   for(let i=0;i<review.conflicts.length;i++){const value=$('[data-merge-choice="'+i+'"]')?.value;if(!value)throw Error('Escolha o valor de cada diferença antes de conciliar.');choices[review.conflicts[i].key]=value;}
+   const next=validateDB(E.mergeSnapshots(cloudBase,local,remote.payload,choices).merged);
+   if(db!==expected||savingLocal)throw Error('A base local mudou. Sincronize novamente.');
+   await replaceSafely(next,'Dados conciliados neste dispositivo.',expected);
+   cloudRevision=Number(remote.revision);cloudBase=remote.payload;
+   if(await uploadLocal(next,cloudRevision,remote.payload)){if(db!==next)queueCloudSave(db);render();notify('Alterações dos dispositivos conciliadas e sincronizadas.');}
+  }
   async function handleCloudSession(user){if(!user){cloudUser=null;cloudReady=false;cloudRevision=null;cloudBase=null;showCloudGate('Entre com o e-mail institucional para continuar.');return;}if(String(user.email||'').trim().toLowerCase()!==CLOUD_EMAIL){await cloudClient.auth.signOut();cloudUser=null;cloudReady=false;showCloudGate('Acesso restrito ao e-mail institucional autorizado.');return;}if(cloudUser?.id===user.id&&cloudReady)return;if(cloudAuthPromise)return cloudAuthPromise;cloudAuthPromise=(async()=>{cloudUser=user;cloudReady=false;showCloudGate('Carregando a base compartilhada…');cloudStatus('Lendo a base compartilhada…','busy');try{await reconcileCloud();}catch(err){cloudReady=false;cloudStatus('Não foi possível conectar à nuvem.','error');showCloudGate('Falha ao conectar: '+err.message);}})();try{await cloudAuthPromise;}finally{cloudAuthPromise=null;}}
   function lockAfterSignOut(){localStorage.setItem(CLOUD_LOCK,'1');cloudUser=null;cloudReady=false;cloudRevision=null;cloudBase=null;cloudBlocked=false;cloudConflict=null;$('#print-area').replaceChildren();$('#dossier-body').replaceChildren();render();showCloudGate('Sessão encerrada. Entre novamente para abrir os dados preservados neste navegador.');cloudStatus('Sessão encerrada. Cópia local preservada.','pending');}
   window.addEventListener('storage',event=>{if(event.key===CLOUD_LOCK&&event.newValue==='1')lockAfterSignOut();});
@@ -2080,7 +2166,7 @@ window.Edu = (() => {
   if(!preview||preview.base!==db||preview.fileInput.files[0]!==preview.file||!preview.changes.length)throw Error('Confira novamente o CSV antes de aplicar.');
   const next=clone(db),students=new Map(next.students.map(s=>[s.id,s]));
   for(const {id,country} of preview.changes)setForeignOrigin(students.get(id),country,preview.source);
-  await save(next);foreignPreview=null;render();notify(`${preview.changes.length} cadastro(s) atualizados.`);
+  next.imports.push({id:E.uid(),file:preview.source,date:new Date().toISOString(),kind:'foreign',added:0,updated:preview.changes.length});await save(next);foreignPreview=null;render();notify(`${preview.changes.length} cadastro(s) atualizados.`);
  }
  const SUPPORT_LABELS={paee:'P.A.E.E.',professionalSupport:'Profiss. Apoio',pacoma:'P.A.Com.A'};
  function hasSupport(student,key){
@@ -2120,7 +2206,7 @@ window.Edu = (() => {
   const next=clone(db);next.imports=next.imports.filter(i=>i.id!==id);await save(next);render();notify('Relatório removido da lista. Dados dos estudantes preservados.');
  }
  function renderImport(){
-  $('#view').innerHTML=`<div class="heading"><div><h1>Importar e cruzar</h1><p>Somente o Relatório de Alunos por turma cadastra estudantes. Frequência e documentos atualizam CGMs existentes e sinalizam quem não foi localizado.</p></div></div>${batchPanel()}${foreignImportPanel()}<details class="panel"><summary>Importação manual</summary><form id="import-form"><div class="form-grid"><label>Conteúdo do relatório<select id="import-kind"><option value="general">Planilha CSV / XLSX / XLS</option><option value="enrollment">Matrículas confirmadas · CSV / XLSX / XLS</option><option value="roster">PDF · relação de alunos por turma</option><option value="frequency">PDF · frequência escolar</option></select></label><div>${importMonthFields('import-period')}<span class="notes">Selecione o mês do relatório ou mapeie a coluna Mês na conferência.</span></div><label class="full filebox">Arquivo(s)<input id="data-file" type="file" accept=".csv,.xlsx,.xls,.pdf" multiple required><span class="notes">Selecione vários PDFs para importar relações de alunos por turma em conjunto. Nos demais formatos, importe um arquivo por vez. Até 20 MB por arquivo.</span></label></div><div class="actions mt"><button type="submit">Ler arquivo e mapear colunas</button></div></form></details><section class="panel"><h2>Modelos para preencher</h2><p>Arquivos CSV somente com cabeçalhos, sem alunos fictícios. Use matrícula/CGM para relacionar as fontes.</p><div class="actions"><button class="secondary" data-action="template" data-value="frequencia">Modelo de frequência</button><button class="secondary" data-action="template" data-value="documentos">Modelo de documentos</button><button class="secondary" data-action="template" data-value="cadastro">Modelo de cadastro</button></div></section><section class="panel"><h2>Histórico de importações</h2>${(db.imports||[]).length?`<div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Data</th><th>Novos</th><th>Atualizados</th><th>Ignorados</th><th>Ações</th></tr></thead><tbody>${[...db.imports].reverse().map(i=>`<tr><td>${h(i.file)}</td><td>${formatDate(i.date)}</td><td>${i.added}</td><td>${i.updated}</td><td>${i.skipped||0}</td><td>${i.id?`<button class="danger" data-action="delete-import" data-id="${h(i.id)}">Apagar relatório</button>`:'<span class="notes">Antigo · sem reversão segura</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nenhuma importação adicional. A base inicial veio dos relatórios fornecidos.</p>'}</section><section class="panel"><h2>Backup local</h2><p>O navegador guarda os dados neste dispositivo. Exporte um backup antes de limpar o histórico do navegador ou trocar de computador.</p><div class="actions"><button class="secondary" data-action="backup">Baixar backup completo</button><label class="backup-label">Restaurar backup JSON<input id="restore-file" type="file" accept=".json"></label></div></section>`;
+  $('#view').innerHTML=`<div class="heading"><div><h1>Importar e cruzar</h1><p>Somente o Relatório de Alunos por turma cadastra estudantes. Frequência e documentos atualizam CGMs existentes e sinalizam quem não foi localizado.</p></div></div>${batchPanel()}${foreignImportPanel()}<details class="panel"><summary>Importação manual</summary><form id="import-form"><div class="form-grid"><label>Conteúdo do relatório<select id="import-kind"><option value="general">Planilha CSV / XLSX / XLS</option><option value="enrollment">Matrículas confirmadas · CSV / XLSX / XLS</option><option value="roster">PDF · relação de alunos por turma</option><option value="frequency">PDF · frequência escolar</option></select></label><div>${importMonthFields('import-period')}<span class="notes">Selecione o mês do relatório ou mapeie a coluna Mês na conferência.</span></div><label class="full filebox">Arquivo(s)<input id="data-file" type="file" accept=".csv,.xlsx,.xls,.pdf" multiple required><span class="notes">Selecione vários PDFs para importar relações de alunos por turma em conjunto. Nos demais formatos, importe um arquivo por vez. Até 20 MB por arquivo.</span></label></div><div class="actions mt"><button type="submit">Ler arquivo e mapear colunas</button></div></form></details><section class="panel"><h2>Modelos para preencher</h2><p>Arquivos CSV somente com cabeçalhos, sem alunos fictícios. Use matrícula/CGM para relacionar as fontes.</p><div class="actions"><button class="secondary" data-action="template" data-value="frequencia">Modelo de frequência</button><button class="secondary" data-action="template" data-value="documentos">Modelo de documentos</button><button class="secondary" data-action="template" data-value="cadastro">Modelo de cadastro</button></div></section><section class="panel"><h2>Histórico de importações</h2>${(db.imports||[]).length?`<div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Data</th><th>Novos</th><th>Atualizados</th><th>Ignorados</th><th>Ações</th></tr></thead><tbody>${[...db.imports].reverse().map(i=>`<tr><td>${h(i.file)}</td><td>${formatDate(i.date)}</td><td>${i.added}</td><td>${i.updated}</td><td>${i.skipped||0}</td><td>${(db.importUndo||[]).some(o=>!o.undoneAt&&o.reportIds.includes(i.id))?`<button class="secondary" data-action="undo-import" data-id="${h(i.id)}">Desfazer lote</button>`:(db.importUndo||[]).some(o=>o.undoneAt&&o.reportIds.includes(i.id))?'<span class="notes">Reversão registrada</span>':'<span class="notes">Sem reversão disponível</span>'} ${i.id?`<button class="danger" data-action="delete-import" data-id="${h(i.id)}">Apagar relatório</button>`:'<span class="notes">Antigo · sem reversão segura</span>'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nenhuma importação adicional. A base inicial veio dos relatórios fornecidos.</p>'}</section><section class="panel"><h2>Backup local</h2><button class="secondary" data-action="recover-backup">Recuperar última cópia de segurança</button><p>O navegador guarda os dados neste dispositivo. Exporte um backup antes de limpar o histórico do navegador ou trocar de computador.</p><div class="actions"><button class="secondary" data-action="backup">Baixar backup completo</button><label class="backup-label">Restaurar backup JSON<input id="restore-file" type="file" accept=".json"></label></div></section>`;
   if(batchPreview?.base===db)renderBatchPreview();
  }
  const FIELDS=[['shift','Turno'],['movement','Movimentação da frequência'],['registration','Matrícula / CGM'],['name','Nome'],['group','Turma'],['course','Curso especial'],['series','Série / ano'],['birth','Data de nascimento'],['phone','Telefone'],['status','Situação da matrícula'],['rosterDate','Data do relatório'],['classes','Aulas dadas'],['absences','Faltas'],['period','Mês de referência (AAAA-MM)'],...Object.entries(E.DOCS).map(([k,v])=>['doc:'+k,v])];
@@ -2896,7 +2982,7 @@ window.Edu = (() => {
   if(a==='grades-apply'){
    if(!gradePreview||gradePreview.base!==db)throw Error('Confira novamente antes de aplicar. A base foi atualizada.');
    btn.disabled=true;
-   try{const next=clone(db);next.grades=gradePreview.records;recordSubjectChanges(next,gradePreview.subjectChanges||[]);next.referenceYear=gradeImport.year;if(gradePreview.curricula)for(const c of gradePreview.curricula)setGradeCurriculum(next,c);await save(next);const batchId=gradeImport.batchId;
+   try{const next=clone(db);next.grades=gradePreview.records;recordSubjectChanges(next,gradePreview.subjectChanges||[]);next.referenceYear=gradeImport.year;if(gradePreview.curricula)for(const c of gradePreview.curricula)setGradeCurriculum(next,c);next.imports.push({id:E.uid(),file:'Notas · '+gradeImport.year,date:new Date().toISOString(),kind:'grades',added:0,updated:gradePreview.incoming.length});await save(next);const batchId=gradeImport.batchId;
    if(gradeImport.consolidated){
     const groups=[...new Set(gradePreview.incoming.map(r=>r.group))];
     gradeFilters={series:'',group:groups.length===1?groups[0]:'',discipline:'',level:'',search:''};
@@ -2905,6 +2991,14 @@ window.Edu = (() => {
    return;
   }
 
+  if(a==='undo-import'){
+   const expected=db,operation=(db.importUndo||[]).find(o=>!o.undoneAt&&o.reportIds.includes(btn.dataset.id));if(!operation)throw Error('Esta importação não possui reversão segura.');
+   const result=E.undoImport(db,operation);
+   if(!confirm(`Desfazer lote: ${operation.label}? ${result.restored.length} alteração(ões) serão revertidas. ${result.skipped.length} alteração(ões) posteriores ou dependentes serão preservadas. O histórico será mantido.`))return;
+   const entry=result.next.importUndo.find(o=>o.id===operation.id);entry.undoneAt=new Date().toISOString();entry.restored=result.restored;entry.skipped=result.skipped;
+   await replaceSafely(result.next,'Reversão registrada. Alterações posteriores preservadas.',expected);return;
+  }
+  if(a==='recover-backup'){const expected=db,recovery=await safetyRecord('recovery');if(!recovery)throw Error('Nenhuma cópia anterior disponível neste navegador.');const next=validateDB(clone(recovery.payload));if(confirm(`Recuperar cópia de ${new Date(recovery.date).toLocaleString('pt-BR')}? ${next.students.length} alunos, ${(next.grades||[]).length} notas e ${next.charges.length} contatos. A base atual será guardada antes da troca.`))await replaceSafely(next,'Cópia anterior recuperada.',expected);return;}
    if(a==='delete-import'){await deleteImportedReport(btn.dataset.id);return;}if(a==='cloud-sync'){await syncCloudNow();return;}if(a==='cloud-signout'){if(cloudAuthPromise)await cloudAuthPromise;await cloudQueue.catch(()=>{});if(cloudClient){const {error}=await cloudClient.auth.signOut();if(error)throw error;lockAfterSignOut();}return;}if(a==='cloud-local-only'){await useLocalOnly();return;}if(a==='cloud-auth-toggle'){setCloudAuthMode(cloudAuthMode==='signin'?'signup':'signin');return;}if(a==='cloud-use-cloud'){await useCloudVersion();return;}if(a==='cloud-use-local'){await useLocalVersion();return;}
   if(a==='batch-grades'){openBatchGrades(v);return;}
   if(a==='batch-preview'){previewBatch();return;}
@@ -3019,7 +3113,7 @@ window.Edu = (() => {
    await save(next);openStudent(studentId);showDossierTab('documents');render();notify('Acompanhamento registrado.');
   }
   if(form.id==='calendar-import'){const file=$('#calendar-file').files[0],year=Number($('#calendar-year').value);E.validateEvents([],year);if(!file)throw Error('Selecione o arquivo ou use cadastro manual.');notify('Lendo calendário para conferência…');await importCalendar(file,year);}
-  if(form.id==='calendar-save'){const events=E.validateEvents(readEvents(),calendarDraft.year);if(!$('#calendar-reviewed').checked)throw Error('Confirme a conferência das datas.');const next=clone(db),old=next.calendars[calendarDraft.year];next.calendarHistory||=[];if(old)next.calendarHistory.push({date:new Date().toISOString(),calendar:old});next.calendars[calendarDraft.year]={year:calendarDraft.year,events,reviewed:true,source:calendarDraft.source,updated:new Date().toISOString()};await save(next);calendarDraft=null;render();notify('Calendário ativado. Prazos vigentes recalculados.');}
+  if(form.id==='calendar-save'){const events=E.validateEvents(readEvents(),calendarDraft.year);if(!$('#calendar-reviewed').checked)throw Error('Confirme a conferência das datas.');const next=clone(db),old=next.calendars[calendarDraft.year];next.calendarHistory||=[];if(old)next.calendarHistory.push({date:new Date().toISOString(),calendar:old});next.calendars[calendarDraft.year]={year:calendarDraft.year,events,reviewed:true,source:calendarDraft.source,updated:new Date().toISOString()};next.imports.push({id:E.uid(),file:calendarDraft.source||'Calendário',date:new Date().toISOString(),kind:'calendar',added:0,updated:events.length});await save(next);calendarDraft=null;render();notify('Calendário ativado. Prazos vigentes recalculados.');}
   }catch(err){if(form.id==='cloud-login'){const message='Não foi possível concluir o acesso: '+err.message;cloudMessage(message,'error');cloudStatus(message,'error');}else notify(err.message,true);}finally{if(button&&button.isConnected)button.disabled=false;}});
  document.addEventListener('change',async event=>{const el=event.target;try{
    if(el.id==='grade-matrix-file'){await readCurriculumPDF(el);return;}
@@ -3056,7 +3150,8 @@ window.Edu = (() => {
   if(el.id==='map-sheet'){importData.sheet=Number(el.value);showMapping();}if(el.id==='map-header'){const n=Number(el.value);if(!Number.isInteger(n)||n<1||n>30)throw Error('Cabeçalho inválido.');importData.header=n-1;showMapping(false);mergePreview=null;}
   if(el.id==='map-period'||el.id==='map-period-year'){mergePreview=null;$('#merge-result').innerHTML='';try{importData.period=readImportMonth('map-period');}catch{importData.period='';}return;}
   if(el.matches('[data-map]')){mergePreview=null;$('#merge-result').innerHTML='';}
-  if(el.id==='restore-file'){const file=el.files[0];if(!file)return;if(file.size>20*1024*1024)throw Error('Backup maior que 20 MB.');const next=validateDB(JSON.parse(await file.text()));if(!confirm(`Restaurar ${next.students.filter(s=>s.rosterStudent!==false).length} alunos e ${next.charges.length} cobranças? A base atual será substituída. Baixe um backup antes de continuar.`)){el.value='';return;}await save(next);render();notify('Backup restaurado.');}
+  if(el.id==='restore-file'){const expected=db,file=el.files[0];if(!file)return;if(file.size>100*1024*1024)throw Error('Backup maior que 100 MB.');const next=validateDB(JSON.parse(await file.text()));if(!confirm(`Restaurar ${next.students.length} alunos, ${(next.grades||[]).length} registros de notas, ${(next.gradeCurricula||[]).length} matrizes e ${next.charges.length} contatos? A cópia atual será preservada para recuperação e baixada antes da troca.`)){el.value='';return;}await replaceSafely(next,'Backup restaurado. Cópia anterior preservada.',expected);}
+
  }catch(err){notify(err.message,true);}});
  let searchTimer;
  const isStudentSearch=input=>['filter-search','monthly-search'].includes(input.id);
