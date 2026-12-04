@@ -4,7 +4,15 @@ Aplicação estática de acompanhamento escolar. A importação em lote reconhec
 
 Os arquivos originais são lidos no navegador. O histórico guarda a identificação do lote, a origem das mudanças e os campos necessários à revisão. Na ficha do estudante, a frequência, os documentos, as cobranças, as etiquetas de apoio e o histórico ficam em seções separadas.
 
-## Nuvem
+## Hoje e atrasados
+
+A entrada do sistema abre a fila de acompanhamento do ano selecionado. Documentos pendentes e frequência abaixo de 75% geram itens para alunos com matrícula ativa; contatos já registrados preservam suas próprias ocorrências e históricos. A fila mostra atrasados, retornos de hoje e itens sem data, com filtros por aluno/CGM, turma e motivo, além de recortes para todos em aberto ou concluídos. O CSV usa o mesmo recorte da tela. No celular, cada acompanhamento apresenta seus campos e ações sem rolagem horizontal.
+
+`Ver evidência` abre a seção correspondente na ficha. `Registrar contato` inicia um acompanhamento ou abre o formulário de retorno da ocorrência existente. Data, meio, observação, próxima data e próxima ação ficam no histórico; concluir ou reabrir não apaga registros anteriores. Contatos por frequência não exigem documentos. A data do próximo contato não modifica o prazo documental de 15 dias úteis, e vencimentos documentais continuam aparecendo mesmo com retorno agendado para depois. As informações ficam em `charges`, compatíveis com o armazenamento local, backup e sincronização existentes, sem migração SQL. Recarregue abas antigas antes de registrar os novos tipos de acompanhamento.
+
+Testes: `node tests/work-queue.mjs` e `node tests/work-queue-browser.cjs`. O segundo verifica evidência, contato/agendamento, exportação filtrada, conclusão/reabertura, histórico, persistência e layout móvel com dados sintéticos.
+
+## Armazenamento e sincronização
 
 A carga de uma revisão remota confere se a cópia local mudou desde a comparação e bloqueia gravações simultâneas durante sua persistência. Se uma edição ocorre durante a conferência, ela é preservada e o sistema pede nova sincronização. Teste: `node tests/cloud-local-race.mjs`.
 
