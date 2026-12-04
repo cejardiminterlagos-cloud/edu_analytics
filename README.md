@@ -6,6 +6,8 @@ Os arquivos originais são lidos no navegador. O histórico guarda a identifica�
 
 ## Nuvem
 
+A carga de uma revisão remota confere se a cópia local mudou desde a comparação e bloqueia gravações simultâneas durante sua persistência. Se uma edição ocorre durante a conferência, ela é preservada e o sistema pede nova sincronização. Teste: `node tests/cloud-local-race.mjs`.
+
 Importação e matriz compartilham as equivalências de disciplinas: códigos 6551/6552 e abreviações de Filosofia: Análise de Textos Filosóficos, Sociologia: Governo Cidadania e Sociedade, Educação Financeira, Redação e Leitura, Inglês, Português e Recomposição de Língua Portuguesa. Confirmar a matriz depois das notas reconhece essas grafias sem reescrever notas. Disciplinas regulares, componentes específicos e sufixos I/II/III permanecem distintos; códigos incompatíveis e notas conflitantes exigem revisão. Testes: `node tests/subject-view.mjs` e `node tests/subject-matrix-order-browser.cjs`.
 
 A frequência usa o CGM e a matrícula do ano para selecionar a turma vigente quando há remanejamento ou mudança de turno. Ocorrências anteriores não são somadas; ambiguidades permanecem em revisão. A coluna MOV preserva `S/Fre` como ocorrência atual e exclui movimentações encerradas da seleção automática. O leitor PDF delimita nomes e totais pelo alinhamento das aulas dadas, inclusive quando o CGM ocupa uma linha abaixo da turma. O CGM identifica o estudante. Nome divergente gera aviso informativo, preserva o nome cadastrado e não bloqueia a frequência quando a matrícula é inequívoca. Testes: `node tests/frequency-movements.mjs`, `node tests/import-safeguards.mjs` e `node tests/frequency-movements-browser.cjs`.
