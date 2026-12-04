@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 const E=window.Edu;
 const student=(id,extra={})=>({id,registration:id,name:'Estudante '+id,status:'Matriculado',documents:{rg:'PENDENTE'},...extra});
 const charge=(id,studentId,extra={})=>({id,studentId,date:'2026-12-01',documents:['rg'],status:'Aguardando retorno',history:[],...extra});
-const students=[student('1',{classes:100,absences:30}),student('2'),student('3',{status:'Transferido'}),student('4')];
+const students=[student('1',{period:'2026-11',classes:100,absences:30}),student('2'),student('3',{status:'Transferido'}),student('4')];
 const charges=[charge('a','1',{nextDate:'2026-12-03',nextAction:'Ligar à família'}),charge('b','1',{reason:'frequency',documents:[],nextDate:'2026-12-04',history:[{date:'2026-12-02T12:00:00Z',channel:'Telefone',note:'Retorno registrado'}]}),charge('c','2',{nextDate:'2026-12-05'}),charge('d','3'),charge('e','4',{status:'Concluído'})];
 assert.equal(typeof E.workQueue,'function');
 const rows=E.workQueue(students,charges,{},2026,'2026-12-04');
